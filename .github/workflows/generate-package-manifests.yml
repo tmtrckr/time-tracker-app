@@ -290,6 +290,7 @@ jobs:
           # PublisherSupportUrl, Author, PackageName, PackageUrl, License, LicenseUrl, Copyright, 
           # CopyrightUrl, ShortDescription, Description, Tags, Moniker, ManifestType, ManifestVersion
           $manifestContent = "# Created with GitHub Actions`n"
+          $manifestContent += "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json`n"
           $manifestContent += "PackageIdentifier: $PACKAGE_ID`n"
           $manifestContent += "PackageVersion: $VERSION`n"
           $manifestContent += "PackageLocale: en-US`n"
@@ -335,6 +336,7 @@ jobs:
           # Field order: PackageIdentifier, PackageVersion, Installers, ManifestType, ManifestVersion
           # Note: MSI installers have default silent switches, so InstallerSwitches are omitted
           $manifestContent = "# Created with GitHub Actions`n"
+          $manifestContent += "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json`n"
           $manifestContent += "PackageIdentifier: $PACKAGE_ID`n"
           $manifestContent += "PackageVersion: $VERSION`n"
           $manifestContent += "Installers:`n"
@@ -365,6 +367,7 @@ jobs:
           
           # Generate version manifest according to multi-file schema v1.10.0
           $manifestContent = "# Created with GitHub Actions`n"
+          $manifestContent += "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json`n"
           $manifestContent += "PackageIdentifier: $PACKAGE_ID`n"
           $manifestContent += "PackageVersion: $VERSION`n"
           $manifestContent += "DefaultLocale: en-US`n"
@@ -831,7 +834,7 @@ jobs:
           branch: ${{ steps.create_branch.outputs.branch }}
           base_branch: ${{ steps.get_default_branch_winget.outputs.default_branch }}
           target_repo: microsoft/winget-pkgs
-          title: Add TimeTracker version ${{ steps.get_version.outputs.version }}
+          title: New version: tmtrckr.TimeTracker version ${{ steps.get_version.outputs.version }}
           body: |
             ## Description
             This PR adds TimeTracker version ${{ steps.get_version.outputs.version }} to the WinGet repository.

@@ -17,7 +17,8 @@ const IdlePrompt: React.FC<IdlePromptProps> = ({ durationMinutes, onSubmit, onSk
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   
-  const idleDuration = durationMinutes;
+  // Convert minutes to seconds for formatDuration (which expects seconds)
+  const idleDurationSeconds = durationMinutes * 60;
   
   const handleSave = async () => {
     if (selectedCategoryId) {
@@ -53,7 +54,7 @@ const IdlePrompt: React.FC<IdlePromptProps> = ({ durationMinutes, onSubmit, onSk
             You're back!
           </h2>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Away for: <span className="font-medium text-primary-700 dark:text-primary-300">{formatDuration(idleDuration)}</span>
+            Away for: <span className="font-medium text-primary-700 dark:text-primary-300">{formatDuration(idleDurationSeconds)}</span>
           </p>
         </div>
         
