@@ -6,7 +6,7 @@ import { showSuccess, handleApiError } from '../utils/toast';
 const VALID_VIEWS: View[] = ['dashboard', 'history', 'reports', 'settings', 'marketplace'];
 
 interface UseTauriEventsOptions {
-  onIdleReturn?: (durationMinutes: number, startedAt: number) => void;
+  onIdleReturn?: (durationSeconds: number, startedAt: number) => void;
   onActivityUpdate?: () => void;
   onNavigate?: (view: View) => void;
   onOpenManualEntry?: () => void;
@@ -35,20 +35,20 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
     const setupListeners = async () => {
       try {
         // Listen for idle return events from Tauri backend
-        unlistenIdleReturn = await listen<{ duration_minutes: number; started_at: number }>(
+        unlistenIdleReturn = await listen<{ duration_seconds: number; started_at: number }>(
           'idle-return',
           (event) => {
             const store = useStore.getState();
             const settings = store.settings;
-            const idleDurationMinutes = event.payload.duration_minutes;
-            const idlePromptThresholdMinutes = settings.idle_prompt_threshold_minutes || 5;
+            const idleDurationSeconds = event.payload.duration_seconds;
+            const idlePromptThresholdSeconds = (settings.idle_prompt_threshold_minutes || 5) * 60;
 
             // Filter by prompt threshold: only show prompt for periods >= threshold
-            if (idleDurationMinutes < idlePromptThresholdMinutes) {
+            if (idleDurationSeconds < idlePromptThresholdSeconds) {
               return;
             }
 
-            onIdleReturn?.(idleDurationMinutes, event.payload.started_at);
+            onIdleReturn?.(idleDurationSeconds, event.payload.started_at);
           }
         );
 

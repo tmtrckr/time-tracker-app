@@ -182,12 +182,12 @@ fn main() {
             // Clone app handle for the closure (needed because it's also used for tray)
             let app_handle_for_tracker = app_handle.clone();
             
-            tracker.start(move |idle_minutes, started_at| {
+            tracker.start(move |idle_duration_seconds, started_at| {
                 // Emit idle-return event to frontend
                 if let Some(window) = app_handle_for_tracker.get_window("main") {
                     window
                         .emit("idle-return", serde_json::json!({ 
-                            "duration_minutes": idle_minutes,
+                            "duration_seconds": idle_duration_seconds,
                             "started_at": started_at
                         }))
                         .ok();

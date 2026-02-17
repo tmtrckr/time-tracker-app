@@ -186,6 +186,7 @@ impl Tracker {
 
     /// Start the tracking loop
     /// Returns a callback function to trigger idle return prompt
+    /// Callback receives: (idle_duration_seconds, started_at_timestamp)
     pub fn start<F>(&self, on_idle_return: F)
     where
         F: Fn(u64, i64) + Send + 'static,
@@ -247,7 +248,8 @@ impl Tracker {
                         
                         // Always send idle return event, let frontend decide whether to show prompt
                         // Frontend will filter based on prompt_threshold and user preferences
-                        on_idle_return(idle_duration / 60, start); // Convert to minutes, pass started_at
+                        // Send duration in seconds to preserve precision
+                        on_idle_return(idle_duration, start);
                     }
                     
                     idle_start_time = None;

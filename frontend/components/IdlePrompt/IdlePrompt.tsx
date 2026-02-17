@@ -6,19 +6,16 @@ import { Settings } from 'lucide-react';
 import type { Category } from '../../types';
 
 interface IdlePromptProps {
-  durationMinutes: number;
+  durationSeconds: number;
   onSubmit: (categoryId: number, comment?: string) => Promise<void>;
   onSkip: () => void;
   onNavigateToSettings?: () => void;
 }
 
-const IdlePrompt: React.FC<IdlePromptProps> = ({ durationMinutes, onSubmit, onSkip, onNavigateToSettings }) => {
+const IdlePrompt: React.FC<IdlePromptProps> = ({ durationSeconds, onSubmit, onSkip, onNavigateToSettings }) => {
   const { data: pinnedCategories = [] } = usePinnedCategories();
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [description, setDescription] = useState('');
-  
-  // Convert minutes to seconds for formatDuration (which expects seconds)
-  const idleDurationSeconds = durationMinutes * 60;
   
   const handleSave = async () => {
     if (selectedCategoryId) {

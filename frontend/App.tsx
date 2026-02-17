@@ -20,7 +20,7 @@ import type { PluginRoute } from './types/pluginFrontend';
 function App() {
   const [currentView, setCurrentView] = useState<View>('dashboard');
   const [showIdlePrompt, setShowIdlePrompt] = useState(false);
-  const [idleDuration, setIdleDuration] = useState(0);
+  const [idleDurationSeconds, setIdleDurationSeconds] = useState(0);
   const [idleStartedAt, setIdleStartedAt] = useState<number>(0);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ManualEntry | null>(null);
@@ -59,8 +59,8 @@ function App() {
 
   // Listen for Tauri events
   useTauriEvents({
-    onIdleReturn: (durationMinutes, startedAt) => {
-      setIdleDuration(durationMinutes);
+    onIdleReturn: (durationSeconds, startedAt) => {
+      setIdleDurationSeconds(durationSeconds);
       setIdleStartedAt(startedAt);
       setShowIdlePrompt(true);
     },
@@ -238,7 +238,7 @@ function App() {
       {/* Idle Prompt Modal */}
       {showIdlePrompt && (
         <IdlePrompt
-          durationMinutes={idleDuration}
+          durationSeconds={idleDurationSeconds}
           onSubmit={handleIdleSubmit}
           onSkip={handleIdleSkip}
           onNavigateToSettings={() => {
