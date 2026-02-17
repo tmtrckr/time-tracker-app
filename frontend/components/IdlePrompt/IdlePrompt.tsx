@@ -51,7 +51,7 @@ const IdlePrompt: React.FC<IdlePromptProps> = ({ durationSeconds, onSubmit, onSk
             You're back!
           </h2>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Away for: <span className="font-medium text-primary-700 dark:text-primary-300">{formatDuration(idleDurationSeconds)}</span>
+            Away for: <span className="font-medium text-primary-700 dark:text-primary-300">{formatDuration(durationSeconds)}</span>
           </p>
         </div>
         
