@@ -1,0 +1,7 @@
+:root {
+  --radius-sm: 4px;    /* rounded: tags, badges in History */
+  --radius-lg: 8px;    /* rounded-lg: buttons, fields, rows */
+  --radius-xl: 12px;   /* rounded-xl: cards, nav items, toast */
+  --radius-2xl: 16px;  /* rounded-2xl: modals */
+  --radius-full: 9999px;
+}

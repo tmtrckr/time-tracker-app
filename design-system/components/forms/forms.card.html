@@ -1,0 +1,33 @@
+<!-- @dsCard group="Components" viewport="700x420" name="Forms" -->
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>body{padding:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}</style>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.562.0/dist/umd/lucide.min.js"></script>
+<script src="../../_ds_preview.js"></script>
+<script type="text/babel">
+DS.mount('#root', { Input: './Input.jsx', Select: './Select.jsx', Toggle: './Toggle.jsx', SegmentedControl: './SegmentedControl.jsx' }, ({ Input, Select, Toggle, SegmentedControl }) => (
+<div>
+
+<div className="cols"><div>
+<Input label="Idle Threshold (seconds)" type="number" defaultValue={120} help="Time before activity is marked as idle" />
+<div style={{height:12}} />
+<Select label="Time Format" options={[{value:'24h',label:'24-hour'},{value:'12h',label:'12-hour'}]} />
+</div><div>
+<Input label="Registry URLs (one per line)" multiline mono rows={2} placeholder="https://raw.githubusercontent.com/…" />
+<div style={{height:16}} />
+<Toggle checked={true} onChange={()=>{}} label="Dark Theme" description="Use dark appearance" />
+<div style={{height:12}} />
+<Toggle checked={false} onChange={()=>{}} label="Marketplace" description="Show plugin marketplace in navigation" />
+<div style={{height:12}} />
+<Toggle checked={false} disabled onChange={()=>{}} label="Disabled" />
+<div style={{height:16}} />
+<SegmentedControl value="week" onChange={()=>{}} options={[{value:'today',label:'Day'},{value:'week',label:'Week'},{value:'month',label:'Month'}]} />
+</div></div>
+</div>
+));
+</script>

@@ -1,0 +1,21 @@
+<!-- @dsCard group="Components" viewport="700x300" name="Data" -->
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>body{padding:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}</style>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.562.0/dist/umd/lucide.min.js"></script>
+<script src="../../_ds_preview.js"></script>
+<script type="text/babel">
+DS.mount('#root', { Badge: './Badge.jsx', StatTile: './StatTile.jsx', ProgressRow: './ProgressRow.jsx' }, ({ Badge, StatTile, ProgressRow }) => (
+<div>
+
+<div className="row"><Badge color="#4CAF50">Work</Badge><Badge color="#2196F3" pill>💬 Communication</Badge><Badge tone="warning">Idle</Badge><Badge tone="info">Active</Badge><Badge tone="success">Installed</Badge><Badge tone="error">Error</Badge><Badge>tauri</Badge></div>
+<div className="cols"><div style={{display:'grid',gap:16}}><StatTile icon="Clock" label="Total Time" value="6h 9m 8s" /><StatTile icon="TrendingUp" tone="green" label="Productive" value="3h 57m 51s" /><StatTile icon="Target" tone="yellow" label="Productivity" value="64%" /></div>
+<div style={{display:'grid',gap:20,alignContent:'start'}}><ProgressRow rank={1} name="Code.exe" badge={<Badge color="#4CAF50" pill>💼 Work</Badge>} value="2h 4m 0s" percent="33.6%" fill={100} color="#4CAF50" /><ProgressRow rank={2} name="github.com" value="0h 48m 12s" percent="13.0%" fill={39} /></div></div>
+</div>
+));
+</script>

@@ -1,0 +1,21 @@
+<!-- @dsCard group="Components" viewport="700x520" name="Core" -->
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>body{padding:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}</style>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.562.0/dist/umd/lucide.min.js"></script>
+<script src="../../_ds_preview.js"></script>
+<script type="text/babel">
+DS.mount('#root', { Button: './Button.jsx', Card: './Card.jsx', SectionHeader: './SectionHeader.jsx', LoadingSpinner: './LoadingSpinner.jsx', SkeletonCard: './SkeletonCard.jsx', Icon: './Icon.jsx' }, ({ Button, Card, SectionHeader, LoadingSpinner, SkeletonCard, Icon }) => (
+<div>
+
+<div className="row"><Button>Save Settings</Button><Button variant="secondary">Cancel</Button><Button variant="success">Create</Button><Button variant="danger">Delete</Button><Button variant="ghost">Ghost</Button><Button disabled>Disabled</Button></div>
+<div className="row"><Button size="sm"><Icon name="Tag" size={16} />Create New Rule</Button><Button size="md">Medium</Button><Button size="lg">Large</Button><Button variant="thinking"><Icon name="Brain" />Thinking</Button><Button variant="paused"><Icon name="Play" />Resume</Button></div>
+<div className="cols"><Card><SectionHeader icon="Clock" title="Timeline" tone="purple" /><div className="row"><LoadingSpinner size="sm" /><LoadingSpinner /><LoadingSpinner size="lg" /></div></Card><SkeletonCard /></div>
+</div>
+));
+</script>

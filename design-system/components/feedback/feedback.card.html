@@ -1,0 +1,22 @@
+<!-- @dsCard group="Components" viewport="700x720" name="Feedback" -->
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>body{padding:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}</style>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.562.0/dist/umd/lucide.min.js"></script>
+<script src="../../_ds_preview.js"></script>
+<script type="text/babel">
+DS.mount('#root', { Modal: './Modal.jsx', Toast: './Toast.jsx', EmptyState: './EmptyState.jsx', Callout: './Callout.jsx', ErrorState: './ErrorState.jsx', Icon: '../core/Icon.jsx', Button: '../core/Button.jsx' }, ({ Modal, Toast, EmptyState, Callout, ErrorState, Icon, Button }) => (
+<div>
+
+<div className="cols"><div style={{display:'grid',gap:8}}><Toast type="success">Record deleted successfully</Toast><Toast type="error">Failed to delete record</Toast><Toast type="info">Idle threshold cannot be less than 30 seconds.</Toast></div>
+<div style={{display:'grid',gap:8}}><Callout type="success" title="Great Productivity!">You're spending 72% of your time on productive activities. Keep it up!</Callout><Callout type="warning" title="Low Productivity">Only 41% of your time is productive.</Callout><Callout title="Uncategorized Activities">You have 10 uncategorized apps.</Callout></div></div>
+<div style={{margin:'16px 0'}}><Modal inline title="Add Entry" onClose={()=>{}}><div className="row" style={{marginBottom:0}}><Button variant="success" style={{flex:1}}><Icon name="Check" size={16} />Save</Button><Button variant="secondary" style={{flex:1}}><Icon name="X" size={16} />Cancel</Button></div></Modal></div>
+<div className="cols"><EmptyState visual={<Icon name="Inbox" size={64} />}>No records for the selected period</EmptyState><ErrorState onRetry={()=>{}} /></div>
+</div>
+));
+</script>

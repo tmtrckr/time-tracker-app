@@ -1,0 +1,9 @@
+:root {
+  --duration-fast: 150ms;   /* transition-colors */
+  --duration-base: 200ms;   /* cards, buttons, nav */
+  --duration-drawer: 300ms; /* mobile sidebar, toast in */
+  --duration-bar: 700ms;    /* progress bar fill */
+  --ease-default: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-toast: cubic-bezier(0.16, 1, 0.3, 1);
+}
