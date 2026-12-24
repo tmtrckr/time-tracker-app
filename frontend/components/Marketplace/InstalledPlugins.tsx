@@ -1,6 +1,8 @@
 import { Package, Trash2, Power, PowerOff } from 'lucide-react';
 import type { InstalledPlugin } from '../../types/plugin';
 import LoadingSpinner from '../Common/LoadingSpinner';
+import Card from '../Common/Card';
+import EmptyState from '../Common/EmptyState';
 import { showSuccess } from '../../utils/toast';
 
 interface InstalledPluginsProps {
@@ -48,21 +50,13 @@ export default function InstalledPlugins({ plugins, isLoading, enablePlugin, dis
   }
 
   if (plugins.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <Package className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-        <p className="text-gray-500 dark:text-gray-400">No plugins installed</p>
-      </div>
-    );
+    return <EmptyState icon={Package}>No plugins installed</EmptyState>;
   }
 
   return (
     <div className="space-y-4">
       {plugins.map((plugin) => (
-        <div
-          key={plugin.id}
-          className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6"
-        >
+        <Card key={plugin.id}>
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-4 flex-1">
               <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -128,7 +122,7 @@ export default function InstalledPlugins({ plugins, isLoading, enablePlugin, dis
               </button>
             </div>
           </div>
-        </div>
+        </Card>
       ))}
     </div>
   );

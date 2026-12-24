@@ -15,6 +15,7 @@ tauri = { version = "1.5", features = [ "window-set-title", "shell-open", "windo
 time-tracker-plugin-sdk = { path = "../plugin-sdk" }
 tt-capture-proto = { path = "../capture-proto" }
 sha2 = "0.10"
+png = "0.17"
 getrandom = "0.2"
 interprocess = "2.4"
 serde = { version = "1.0", features = ["derive"] }

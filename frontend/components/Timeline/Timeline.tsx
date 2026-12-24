@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { CalendarOff, Clock, Pause, Pencil, Zap } from 'lucide-react';
+import Card from '../Common/Card';
+import EmptyState from '../Common/EmptyState';
 import { formatDuration, truncate } from '../../utils';
 import type { TimelineBlock } from '../../types';
 
@@ -46,22 +49,17 @@ export default function Timeline({ blocks }: TimelineProps) {
 
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50">
+    <Card>
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-900/20">
-          <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+          <Clock className="w-5 h-5 text-purple-600 dark:text-purple-400" />
         </div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white">Timeline</h3>
       </div>
 
       {blocks.length === 0 ? (
-        <div className="text-center py-12">
-          <div className="text-4xl mb-3">📅</div>
-          <p className="text-gray-500 dark:text-gray-400 font-medium">No activity recorded for this period</p>
-        </div>
+        <EmptyState icon={CalendarOff}>No activity recorded for this period</EmptyState>
       ) : (
         <>
           {/* Time labels */}
@@ -74,7 +72,7 @@ export default function Timeline({ blocks }: TimelineProps) {
                   className="absolute transform -translate-x-1/2"
                   style={{ left: `${position}%` }}
                 >
-                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                  <span className="text-xs font-semibold tabular-nums text-gray-600 dark:text-gray-400">
                     {format(new Date().setHours(hour, 0), 'HH:mm')}
                   </span>
                 </div>
@@ -165,17 +163,13 @@ export default function Timeline({ blocks }: TimelineProps) {
                       )}
                       <p className="font-bold text-sm">{truncate(block.app_name, 25)}</p>
                     </div>
-                    <div className="space-y-0.5 text-gray-300 dark:text-gray-300">
+                    <div className="space-y-0.5 tabular-nums text-gray-300 dark:text-gray-300">
                       <p className="flex items-center gap-1.5">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+                        <Clock className="w-3 h-3" />
                         {format(new Date(block.start), 'HH:mm')} - {format(new Date(block.end), 'HH:mm')}
                       </p>
                       <p className="flex items-center gap-1.5">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
+                        <Zap className="w-3 h-3" />
                         {formatDuration(duration)}
                       </p>
                       {block.category && (
@@ -187,12 +181,14 @@ export default function Timeline({ blocks }: TimelineProps) {
                     </div>
                     {block.is_manual && (
                       <p className="mt-1.5 pt-1.5 border-t border-gray-700 dark:border-gray-600 text-blue-300 dark:text-blue-400 font-medium">
-                        📝 Manual entry
+                        <Pencil className="inline w-3 h-3 mr-1" />
+                        Manual entry
                       </p>
                     )}
                     {block.is_idle && (
                       <p className="mt-1.5 pt-1.5 border-t border-gray-700 dark:border-gray-600 text-yellow-300 dark:text-yellow-400 font-medium">
-                        ⏸️ Idle time
+                        <Pause className="inline w-3 h-3 mr-1" />
+                        Idle time
                       </p>
                     )}
                     {/* Arrow */}
@@ -232,6 +228,6 @@ export default function Timeline({ blocks }: TimelineProps) {
           )}
         </>
       )}
-    </div>
+    </Card>
   );
 }

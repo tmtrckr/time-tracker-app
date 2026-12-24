@@ -2,10 +2,11 @@ import React, { useState, useMemo } from 'react';
 import { useActivities } from '../../hooks/useActivities';
 import { useCategories } from '../../hooks/useCategories';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend } from 'recharts';
-import { formatDuration } from '../../utils/format';
+import { formatDuration, formatDurationCompact } from '../../utils/format';
 import { exportData } from '../../utils/export';
 import { SkeletonCard, SkeletonLoader } from '../Common/SkeletonLoader';
-import { Filter, X } from 'lucide-react';
+import Card from '../Common/Card';
+import { Download, Filter, Globe, X } from 'lucide-react';
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns';
 import type { Activity, Category } from '../../types';
 type TimePeriod = 'today' | 'week' | 'month';
@@ -191,12 +192,12 @@ export const Reports: React.FC = () => {
         </h1>
 
         <div className="flex items-center gap-4">
-          <div className="flex rounded-lg border border-gray-300 dark:border-gray-600 overflow-hidden">
+          <div className="flex rounded-lg border border-gray-300 dark:border-gray-600">
             {(['today', 'week', 'month'] as TimePeriod[]).map((p) => (
               <button
                 key={p}
                 onClick={() => setPeriod(p)}
-                className={`px-4 py-2 text-sm transition-colors ${
+                className={`px-4 py-2 text-sm transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:relative ${
                   period === p
                     ? 'bg-primary-600 text-white'
                     : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600'
@@ -213,16 +214,14 @@ export const Reports: React.FC = () => {
             onClick={handleExport}
             className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
+            <Download className="w-4 h-4" />
             Export CSV
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+      <Card padding="sm">
         <div className="flex items-center gap-2 mb-3">
           <Filter className="w-4 h-4 text-gray-500 dark:text-gray-400" />
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Filters</h3>
@@ -265,29 +264,29 @@ export const Reports: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 sm:gap-6">
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+        <Card padding="sm">
           <div className="text-sm text-gray-500 dark:text-gray-400 mb-1">Total Time</div>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white">
-            {formatDuration(totalTime)}
+          <div title={formatDuration(totalTime)} className="text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+            {formatDurationCompact(totalTime)}
           </div>
-        </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+        </Card>
+        <Card padding="sm">
           <div className="text-sm text-gray-500 dark:text-gray-400 mb-1">Productive</div>
-          <div className="text-2xl font-bold text-green-600">
-            {formatDuration(productiveTime)}
+          <div title={formatDuration(productiveTime)} className="text-2xl font-bold tabular-nums text-green-600">
+            {formatDurationCompact(productiveTime)}
           </div>
-        </div>
+        </Card>
       </div>
 
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {/* Category Pie Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+        <Card>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             By Category
           </h3>
@@ -324,14 +323,14 @@ export const Reports: React.FC = () => {
               <div key={cat.id} className="flex items-center gap-2 text-sm">
                 <div className="w-3 h-3 rounded" style={{ backgroundColor: cat.color }} />
                 <span className="text-gray-600 dark:text-gray-400 truncate">{cat.name}</span>
-                <span className="text-gray-900 dark:text-white ml-auto">{formatDuration(cat.duration)}</span>
+                <span title={formatDuration(cat.duration)} className="text-gray-900 dark:text-white ml-auto tabular-nums whitespace-nowrap">{formatDurationCompact(cat.duration)}</span>
               </div>
             ))}
           </div>
-        </div>
+        </Card>
 
         {/* Top Apps Bar Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+        <Card>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Top Apps
           </h3>
@@ -339,7 +338,7 @@ export const Reports: React.FC = () => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topApps} layout="vertical" margin={{ left: 80 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
-                <XAxis type="number" tickFormatter={(v) => `${Math.round(v / 3600000)}h`} />
+                <XAxis type="number" tickFormatter={(v) => `${+(v / 3600).toFixed(1)}h`} />
                 <YAxis type="category" dataKey="name" width={75} tick={{ fontSize: 12 }} />
                 <Tooltip
                   formatter={(value: number) => formatDuration(value)}
@@ -353,23 +352,21 @@ export const Reports: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Card>
       </div>
 
       {/* Top Websites Chart */}
       {topWebsites.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+        <Card>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
-            </svg>
+            <Globe className="w-5 h-5" />
             Top Websites
           </h3>
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topWebsites} layout="vertical" margin={{ left: 120 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
-                <XAxis type="number" tickFormatter={(v) => `${Math.round(v / 3600000)}h`} />
+                <XAxis type="number" tickFormatter={(v) => `${+(v / 3600).toFixed(1)}h`} />
                 <YAxis type="category" dataKey="displayDomain" width={115} tick={{ fontSize: 12 }} />
                 <Tooltip
                   formatter={(value: number) => formatDuration(value)}
@@ -383,12 +380,12 @@ export const Reports: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* Trend Chart */}
       {period !== 'today' && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+        <Card>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Daily Trend
           </h3>
@@ -426,7 +423,7 @@ export const Reports: React.FC = () => {
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

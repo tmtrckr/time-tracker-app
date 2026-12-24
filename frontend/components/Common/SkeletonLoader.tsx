@@ -1,4 +1,5 @@
 import React from 'react';
+import Card from './Card';
 
 interface SkeletonLoaderProps {
   className?: string;
@@ -31,10 +32,10 @@ interface SkeletonCardProps {
 
 export const SkeletonCard: React.FC<SkeletonCardProps> = ({ className = '' }) => {
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm ${className}`}>
+    <Card className={className}>
       <SkeletonLoader lines={1} height="h-6" className="mb-4 w-1/3" />
       <SkeletonLoader lines={3} height="h-4" />
-    </div>
+    </Card>
   );
 };
 

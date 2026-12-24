@@ -27,21 +27,12 @@ const Transcript: React.FC<{ activityId: number }> = ({ activityId }) => {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        aria-expanded={open}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(!open);
-        }}
-      >
+      <Button type="button" variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ScrollText className="w-4 h-4 mr-1" />
         Transcript ({count})
       </Button>
       {open && (
-        <div className="basis-full order-last mt-2 cursor-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="basis-full order-last mt-2">
           <Lines startMs={startMs} endMs={endMs} activityId={activityId} />
         </div>
       )}

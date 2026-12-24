@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import Button from '../Common/Button';
+import Card from '../Common/Card';
 
 /** The titled card every Settings tab stacks. */
 export const SettingsCard: React.FC<{ title: string; aside?: React.ReactNode; children: React.ReactNode }> = ({
@@ -8,22 +9,24 @@ export const SettingsCard: React.FC<{ title: string; aside?: React.ReactNode; ch
   aside,
   children,
 }) => (
-  <section className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 shadow-sm">
+  <Card padding="none" className="p-4 sm:p-6">
     <div className="flex items-center justify-between gap-3 mb-4">
       <h3 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h3>
       {aside}
     </div>
     <div className="space-y-4">{children}</div>
-  </section>
+  </Card>
 );
 
 export const Warning: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
     role="alert"
-    className="flex items-start gap-2 p-3 rounded-lg border text-sm bg-yellow-50 dark:bg-yellow-900/30 border-yellow-200 dark:border-yellow-800 text-gray-700 dark:text-gray-300"
+    className="flex items-start gap-2.5 p-3 rounded-lg border text-sm bg-yellow-50 dark:bg-yellow-900/30 border-yellow-200 dark:border-yellow-800 text-gray-700 dark:text-gray-300"
   >
-    <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-yellow-700 dark:text-yellow-400" />
-    <div className="min-w-0 flex-1">{children}</div>
+    <span className="p-1.5 rounded-lg flex-shrink-0 bg-yellow-100 dark:bg-yellow-900/50">
+      <AlertCircle className="w-4 h-4 text-yellow-700 dark:text-yellow-400" />
+    </span>
+    <div className="min-w-0 flex-1 self-center">{children}</div>
   </div>
 );
 

@@ -11,6 +11,7 @@ import { showSuccess } from '../../utils/toast';
 import Button from '../Common/Button';
 import Card from '../Common/Card';
 import { ConfirmDialog } from '../Common/Modal';
+import EmptyState from '../Common/EmptyState';
 import { SkeletonCard } from '../Common/SkeletonLoader';
 import { LoadError, Warning } from '../Settings/SettingsCard';
 import { SegmentList } from './SegmentList';
@@ -43,12 +44,7 @@ const Day: React.FC<{ day: Date }> = ({ day }) => {
     );
   }
   if (sessions.length === 0) {
-    return (
-      <div className="text-center py-12 px-4">
-        <ScrollText className="w-16 h-16 mx-auto mb-4 text-gray-400 dark:text-gray-500" />
-        <p className="text-gray-600 dark:text-gray-400">No transcripts for this day</p>
-      </div>
-    );
+    return <EmptyState icon={ScrollText}>No transcripts for this day</EmptyState>;
   }
 
   return (
@@ -93,7 +89,7 @@ const Transcripts: React.FC = () => {
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Transcripts</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">What was said, by you ("me") and by others ("them")</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">What was said, by you ("me") and by others ("them")</p>
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -101,7 +97,7 @@ const Transcripts: React.FC = () => {
             aria-label="Day"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white dark:[color-scheme:dark]"
+            className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white tabular-nums"
           />
           <Button type="button" variant="secondary" size="sm" disabled={!available || deleteAll.isPending} onClick={() => setAskDelete(true)}>
             Delete All

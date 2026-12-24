@@ -21,7 +21,10 @@ export function useAgentsActions() {
   const setConfig = useMutation({
     mutationFn: agentsApi.setConfig,
     retry: false,
-    onSuccess: (config) => queryClient.setQueryData(CONFIG, config),
+    onSuccess: (config) => {
+      queryClient.setQueryData(CONFIG, config);
+      showSuccess('Agent settings saved');
+    },
     onError: (error) => handleApiError(error, 'Failed to save agent settings'),
   });
   const rotateToken = useMutation({

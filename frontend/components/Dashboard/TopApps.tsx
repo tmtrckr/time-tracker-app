@@ -1,4 +1,7 @@
-import { formatDuration, calculatePercentage, getAppColor } from '../../utils';
+import { AppWindow, ChartColumn } from 'lucide-react';
+import { formatDuration, formatDurationCompact, calculatePercentage, getAppColor } from '../../utils';
+import Card from '../Common/Card';
+import EmptyState from '../Common/EmptyState';
 import type { AppStats } from '../../types';
 
 interface TopAppsProps {
@@ -11,12 +14,10 @@ export default function TopApps({ apps, totalDuration }: TopAppsProps) {
   const maxDuration = displayedApps.length > 0 ? displayedApps[0].duration_sec : 1;
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50">
+    <Card>
       <div className="flex items-center gap-3 mb-6">
         <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
-          <svg className="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-          </svg>
+          <ChartColumn className="w-5 h-5 text-blue-600 dark:text-blue-400" />
         </div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white">Top Applications</h3>
       </div>
@@ -50,8 +51,8 @@ export default function TopApps({ apps, totalDuration }: TopAppsProps) {
                   )}
                 </div>
                 <div className="text-right flex-shrink-0 ml-4">
-                  <span className="font-bold text-gray-900 dark:text-white text-sm">
-                    {formatDuration(app.duration_sec)}
+                  <span title={formatDuration(app.duration_sec)} className="font-bold tabular-nums text-gray-900 dark:text-white text-sm">
+                    {formatDurationCompact(app.duration_sec)}
                   </span>
                   <span className="text-gray-500 dark:text-gray-400 text-xs ml-2">
                     {percentage.toFixed(1)}%
@@ -73,12 +74,8 @@ export default function TopApps({ apps, totalDuration }: TopAppsProps) {
           );
         })}
 
-        {displayedApps.length === 0 && (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-            No activity recorded yet
-          </div>
-        )}
+        {displayedApps.length === 0 && <EmptyState icon={AppWindow}>No activity recorded yet</EmptyState>}
       </div>
-    </div>
+    </Card>
   );
 }

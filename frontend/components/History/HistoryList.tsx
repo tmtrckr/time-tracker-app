@@ -4,6 +4,7 @@ import { HistoryItem as HistoryItemType } from './HistoryItem';
 import { HistoryDateHeader } from './HistoryDateHeader';
 import { ActivityItem, ManualItem } from './HistoryItem';
 import { Activity, ManualEntry } from '../../types';
+import EmptyState from '../Common/EmptyState';
 
 interface HistoryListProps {
   groupedItems: Record<string, HistoryItemType[]>;
@@ -42,12 +43,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({
 
   if (dateKeys.length === 0) {
     return (
-      <div className="text-center py-12 px-4 sm:px-6 lg:px-8">
-        <Inbox className="w-16 h-16 mx-auto mb-4 text-gray-400 dark:text-gray-500" />
-        <p className="text-gray-600 dark:text-gray-400">
-          No records for the selected period
-        </p>
-      </div>
+      <EmptyState icon={Inbox}>No records for the selected period</EmptyState>
     );
   }
 

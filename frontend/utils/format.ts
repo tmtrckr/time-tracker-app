@@ -39,7 +39,7 @@ export function formatDurationCompact(seconds: number): string {
   if (minutes > 0) {
     return `${minutes}m`;
   }
-  return '< 1m';
+  return seconds > 0 ? '< 1m' : '0m';
 }
 
 /**

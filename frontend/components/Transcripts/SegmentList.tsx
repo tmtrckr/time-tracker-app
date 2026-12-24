@@ -11,7 +11,7 @@ export const SegmentList: React.FC<{ segments: Segment[] }> = ({ segments }) => 
     <ul className="space-y-3">
       {segments.map((segment) => (
         <li key={segment.id} className="flex items-start gap-3">
-          <span className="w-16 flex-shrink-0 text-xs leading-5 tabular-nums text-gray-500 dark:text-gray-400 whitespace-nowrap">
+          <span className={`${timeFormat === '12h' ? 'w-20' : 'w-16'} flex-shrink-0 text-xs leading-5 tabular-nums text-gray-600 dark:text-gray-400 whitespace-nowrap`}>
             {formatTime(segment.started_at_ms, timeFormat)}
           </span>
           <span className="w-12 flex-shrink-0">

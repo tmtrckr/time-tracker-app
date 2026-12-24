@@ -8,6 +8,7 @@ import { handleApiError, showSuccess } from '../../utils/toast';
 import Badge from '../Common/Badge';
 import Button from '../Common/Button';
 import { ConfirmDialog } from '../Common/Modal';
+import EmptyState from '../Common/EmptyState';
 import { SkeletonCard, SkeletonLoader } from '../Common/SkeletonLoader';
 import Toggle from '../Common/Toggle';
 import { LoadError, SettingsCard, Warning, labelClass } from './SettingsCard';
@@ -103,12 +104,7 @@ const AuditCard: React.FC = () => {
     <SettingsCard title="Recent Agent Calls">
       {error && <LoadError what="the audit log" error={error} onRetry={() => refetch()} />}
       {!entries && !error && <SkeletonLoader lines={3} />}
-      {entries?.length === 0 && (
-        <div className="text-center py-8 text-gray-600 dark:text-gray-400">
-          <History className="w-10 h-10 mx-auto mb-3 text-gray-400 dark:text-gray-500" />
-          <p>No agent has called yet</p>
-        </div>
-      )}
+      {entries?.length === 0 && <EmptyState icon={History}>No agent has called yet</EmptyState>}
       {entries && entries.length > 0 && (
         <div className="overflow-auto max-h-96">
           <table className="w-full text-sm text-left">

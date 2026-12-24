@@ -1,5 +1,6 @@
 import { Lightbulb, TrendingUp, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
-import { formatDuration } from '../../utils';
+import { formatDurationCompact } from '../../utils';
+import Card from '../Common/Card';
 import type { CategoryStats, AppStats } from '../../types';
 
 interface InsightsProps {
@@ -93,7 +94,7 @@ export default function Insights({
       type: 'info',
       icon: Lightbulb,
       title: 'Tracking Summary',
-      message: `You've tracked ${formatDuration(totalDuration)} today. ${productivePercentage.toFixed(0)}% of your time is productive.`,
+      message: `You've tracked ${formatDurationCompact(totalDuration)} today. ${productivePercentage.toFixed(0)}% of your time is productive.`,
     });
   }
 
@@ -135,7 +136,7 @@ export default function Insights({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50 h-full flex flex-col">
+    <Card padding="sm" className="h-full flex flex-col">
       <div className="flex items-center gap-2 mb-4">
         <div className="p-2 rounded-lg bg-gradient-to-br from-primary-100 to-primary-50 dark:from-primary-900/30 dark:to-primary-800/20">
           <Lightbulb className="w-4 h-4 text-primary-600 dark:text-primary-400" />
@@ -149,7 +150,7 @@ export default function Insights({
           return (
             <div
               key={index}
-              className={`flex items-start gap-2.5 p-3 rounded-lg border ${getBgColor(insight.type)} transition-all duration-200 hover:shadow-sm`}
+              className={`flex items-start gap-2.5 p-3 rounded-lg border ${getBgColor(insight.type)}`}
             >
               <div className={`p-1.5 rounded-lg flex-shrink-0 ${getIconBgColor(insight.type)}`}>
                 <Icon className={`w-4 h-4 ${getIconColor(insight.type)}`} />
@@ -158,7 +159,7 @@ export default function Insights({
                 <p className="font-semibold text-sm text-gray-900 dark:text-white mb-1">
                   {insight.title}
                 </p>
-                <p className="text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                <p className="text-xs leading-relaxed tabular-nums text-gray-700 dark:text-gray-300">
                   {insight.message}
                 </p>
               </div>
@@ -166,6 +167,6 @@ export default function Insights({
           );
         })}
       </div>
-    </div>
+    </Card>
   );
 }

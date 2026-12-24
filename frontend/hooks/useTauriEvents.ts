@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/tauri';
 import { useStore, type View } from '../store';
 import { showSuccess, handleApiError } from '../utils/toast';
+import { trackingApi } from '../services/api/tracking';
 import { useTauriListen } from './useTauriListen';
 
 const VALID_VIEWS: View[] = ['dashboard', 'history', 'transcripts', 'reports', 'settings', 'marketplace'];
@@ -79,7 +81,6 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
         // Listen for start thinking mode event
         unlistenStartThinkingMode = await listen('start-thinking-mode', async () => {
           try {
-            const { invoke } = await import('@tauri-apps/api/tauri');
             await invoke('start_thinking_mode');
             const store = useStore.getState();
             store.setIsThinkingMode(true);
@@ -93,10 +94,16 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
         // Listen for toggle pause event
         unlistenTogglePause = await listen('toggle-pause', async () => {
           try {
-            const { invoke } = await import('@tauri-apps/api/tauri');
             const store = useStore.getState();
-            const isPaused = store.isTrackingPaused;
-            if (isPaused) {
+            // The tray labels its item from the backend, so act on the same state: the store
+            // says "not paused" in Thinking mode and may be stale after a restart.
+            const { isPaused } = await trackingApi.getTrackingStatus();
+            if (isPaused && store.isThinkingMode) {
+              await invoke('stop_thinking_mode');
+              store.setIsThinkingMode(false);
+              store.setIsTrackingPaused(false);
+              showSuccess('Thinking mode stopped, tracking resumed');
+            } else if (isPaused) {
               await invoke('resume_tracking');
               store.setIsTrackingPaused(false);
               showSuccess('Tracking resumed');

@@ -145,7 +145,7 @@ const Settings: React.FC<SettingsProps> = () => {
     <div className="flex flex-col lg:flex-row h-full">
       {/* Sidebar */}
       <div className="w-full lg:w-56 bg-white dark:bg-gray-800 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-700 p-3 sm:p-4 flex-shrink-0">
-        <nav className="flex lg:flex-col gap-1 sm:gap-2 overflow-x-auto lg:overflow-x-visible">
+        <nav className="flex lg:flex-col gap-1 sm:gap-2 overflow-x-auto lg:overflow-x-visible p-1 -m-1">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (

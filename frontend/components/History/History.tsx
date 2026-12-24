@@ -4,6 +4,7 @@ import { Activity, ManualEntry } from '../../types';
 import { useActivities, useManualEntries, useDeleteActivity, useDeleteManualEntry } from '../../hooks';
 import { SkeletonLoader } from '../Common/SkeletonLoader';
 import { HistoryFilters } from './HistoryFilters';
+import Card from '../Common/Card';
 import { HistoryList } from './HistoryList';
 import { useHistoryItems } from './useHistoryItems';
 import { useHistoryScroll } from './useHistoryScroll';
@@ -72,9 +73,9 @@ const History: React.FC<HistoryProps> = ({
     return (
       <div className="space-y-4">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="bg-white dark:bg-gray-800 rounded-lg p-4">
+          <Card key={i} padding="sm">
             <SkeletonLoader lines={2} />
-          </div>
+          </Card>
         ))}
       </div>
     );

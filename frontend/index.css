@@ -22,6 +22,16 @@
   --text-tertiary: #6b7280; /* gray-500 */
   --border-primary: #e5e7eb; /* gray-200 */
   --border-secondary: #d1d5db; /* gray-300 */
+
+  --surface-card: #ffffff;
+  --tooltip-bg: #ffffff;
+  --tooltip-border: #e5e7eb; /* gray-200 */
+}
+
+.dark {
+  --surface-card: #1f2937; /* gray-800 */
+  --tooltip-bg: #1f2937;
+  --tooltip-border: #374151; /* gray-700 */
 }
 
 * {
@@ -64,6 +74,48 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #9ca3af; /* gray-400 */
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #4b5563; /* gray-600 */
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #6b7280; /* gray-500 */
+}
+
+/* Native date pickers, select popups and spinners follow the theme */
+.dark input,
+.dark select,
+.dark textarea {
+  color-scheme: dark;
+}
+
+/* One keyboard focus ring for everything clickable */
+button:focus-visible,
+a[href]:focus-visible,
+summary:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 2px var(--surface-card), 0 0 0 4px #3b82f6; /* primary-500 */
+}
+
+/* Charts */
+.recharts-cartesian-axis-tick,
+.recharts-tooltip-wrapper {
+  font-variant-numeric: tabular-nums;
+}
+
+.dark .recharts-default-tooltip .recharts-tooltip-label {
+  color: #f9fafb; /* gray-50 */
+}
+
+.dark .recharts-tooltip-cursor {
+  fill: rgb(55 65 81 / 0.4); /* gray-700; the default is a light grey slab */
+  stroke: #4b5563; /* gray-600 */
 }
 
 /* App container */
@@ -143,10 +195,9 @@ body {
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Card styles - modern design with better shadows and spacing */
+/* Card: one flat surface (same recipe as Common/Card) */
 .card {
-  @apply bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700;
-  @apply transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50;
+  @apply bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700;
 }
 
 .card-header {
@@ -176,11 +227,11 @@ body {
 
 /* Input styles */
 .input {
-  @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
+  @apply w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
 }
 
 .select {
-  @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white;
+  @apply w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
 }
 
 /* Badge styles - standardized light theme with good contrast */

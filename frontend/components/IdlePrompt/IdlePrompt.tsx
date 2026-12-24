@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { formatDuration } from '../../utils/format';
+import { formatDuration, formatDurationCompact } from '../../utils/format';
 import Button from '../Common/Button';
 import { usePinnedCategories } from '../../hooks/useCategories';
-import { Settings } from 'lucide-react';
+import { Hand, Settings } from 'lucide-react';
 import type { Category } from '../../types';
 
 interface IdlePromptProps {
@@ -46,12 +46,12 @@ const IdlePrompt: React.FC<IdlePromptProps> = ({ durationSeconds, onSubmit, onSk
       <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 w-full max-w-md mx-4 animate-scale-in">
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="text-4xl mb-2">👋</div>
+          <Hand className="w-10 h-10 mx-auto mb-2 text-primary-600 dark:text-primary-400" aria-hidden="true" />
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
             You're back!
           </h2>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Away for: <span className="font-medium text-primary-700 dark:text-primary-300">{formatDuration(durationSeconds)}</span>
+            Away for: <span title={formatDuration(durationSeconds)} className="font-medium tabular-nums text-primary-700 dark:text-primary-300">{formatDurationCompact(durationSeconds)}</span>
           </p>
         </div>
         

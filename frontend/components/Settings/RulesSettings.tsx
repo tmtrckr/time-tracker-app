@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Rule, Category } from '../../types';
 import Button from '../Common/Button';
-import { Check, X, Trash2, Edit2, RotateCcw } from 'lucide-react';
+import Card from '../Common/Card';
+import EmptyState from '../Common/EmptyState';
+import LoadingSpinner from '../Common/LoadingSpinner';
+import { AppWindow, Check, Edit2, Globe, ListChecks, RotateCcw, Smartphone, Trash2, X } from 'lucide-react';
 import { useRules } from '../../hooks/useRules';
 import { useStore } from '../../store';
 import { activitiesApi } from '../../services/api/activities';
@@ -196,9 +199,9 @@ export const RulesSettings: React.FC = () => {
 
   const getRuleTypeLabel = (type: string) => {
     switch (type) {
-      case 'app_name': return '📱 Application';
-      case 'window_title': return '🪟 Window Title';
-      case 'domain': return '🌐 Domain';
+      case 'app_name': return <><Smartphone className="inline w-3 h-3 mr-1" />Application</>;
+      case 'window_title': return <><AppWindow className="inline w-3 h-3 mr-1" />Window Title</>;
+      case 'domain': return <><Globe className="inline w-3 h-3 mr-1" />Domain</>;
       default: return type;
     }
   };
@@ -241,7 +244,7 @@ export const RulesSettings: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 shadow-sm">
+      <Card padding="none" className="p-4 sm:p-6">
         {showNewRuleForm && !editingRuleId && (
           <div className="mb-4 sm:mb-6 p-3 sm:p-4 border-2 border-blue-500 rounded-lg bg-blue-50 dark:bg-blue-900/20">
             <h4 className="text-md font-semibold text-gray-900 dark:text-white mb-3 sm:mb-4">
@@ -353,16 +356,22 @@ export const RulesSettings: React.FC = () => {
         )}
         
         {rulesLoading ? (
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div>
+          <div className="flex justify-center py-8">
+            <LoadingSpinner />
           </div>
         ) : rules.length === 0 ? (
-          <div className="text-center py-8">
-            <div className="text-4xl mb-4">📋</div>
-            <p className="text-gray-600 dark:text-gray-400">
-              No rules. Add rules for automatic categorization.
-            </p>
-          </div>
+          <EmptyState
+            icon={ListChecks}
+            action={
+              !showNewRuleForm && (
+                <Button variant="secondary" size="sm" onClick={() => setShowNewRuleForm(true)}>
+                  New Rule
+                </Button>
+              )
+            }
+          >
+            No rules. Add rules for automatic categorization.
+          </EmptyState>
         ) : (
           <div className="space-y-3">
             {rules.map((rule: Rule) => {
@@ -527,7 +536,7 @@ export const RulesSettings: React.FC = () => {
             })}
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 };

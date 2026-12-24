@@ -4691,6 +4691,7 @@ dependencies = [
  "getrandom 0.2.17",
  "interprocess",
  "libloading 0.8.9",
+ "png",
  "reqwest",
  "rusqlite",
  "semver",

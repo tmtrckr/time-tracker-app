@@ -244,10 +244,13 @@ fn main() {
             });
 
             // Capture, and the MCP server that only its owner runs
+            let tray_app = app_handle.clone();
+            tracker.on_pause_change(move |paused| tray::set_paused(&tray_app, paused));
+
             let events = app_handle.clone();
             let emit: capture::Emit = Arc::new(move |event, payload| {
                 if event == "capture-state" {
-                    tray::set_listening(&events, tray::listening_label(&payload));
+                    tray::set_capture(&events, &payload);
                 }
                 events.emit_all(event, payload).ok();
             });

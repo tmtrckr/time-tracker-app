@@ -1,10 +1,11 @@
 import React from 'react';
+import Card from '../Common/Card';
 
 export const AboutSettings: React.FC = () => {
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 shadow-sm text-center">
-        <div className="text-4xl sm:text-6xl mb-3 sm:mb-4">⏱️</div>
+      <Card padding="none" className="p-4 sm:p-6 text-center">
+        <img src="/favicon.svg" alt="" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-3 sm:mb-4" />
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">
           Time Tracker
         </h2>
@@ -39,7 +40,7 @@ export const AboutSettings: React.FC = () => {
             Special thanks to Anastasiya Murenka, Aliaksei Berkau, and Andrei Zhytkevich for the ideas.
           </p>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Package, Settings as SettingsIcon, Plus, Trash2 } from 'lucide-react';
+import { Package, Settings as SettingsIcon, Plus, Trash2, X } from 'lucide-react';
 import { usePluginRegistry } from '../../hooks/usePluginRegistry';
 import { usePlugins } from '../../hooks/usePlugins';
 import { useSettings } from '../../hooks/useSettings';
@@ -11,6 +11,7 @@ import PluginSearch from './PluginSearch';
 import InstalledPlugins from './InstalledPlugins';
 import LoadingSpinner from '../Common/LoadingSpinner';
 import Button from '../Common/Button';
+import EmptyState from '../Common/EmptyState';
 import type { RegistryPlugin } from '../../types/plugin';
 import { showSuccess, handleApiError } from '../../utils/toast';
 
@@ -167,10 +168,7 @@ export default function Marketplace() {
                 <LoadingSpinner />
               </div>
             ) : registryPlugins.length === 0 ? (
-              <div className="text-center py-12">
-                <Package className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-500 dark:text-gray-400">No plugins found</p>
-              </div>
+              <EmptyState icon={Package}>No plugins found</EmptyState>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {registryPlugins.map((plugin) => (
@@ -229,9 +227,7 @@ export default function Marketplace() {
                   aria-label="Close"
                   title="Close"
                 >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <X className="w-6 h-6" />
                 </button>
               </div>
             </div>

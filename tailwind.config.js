@@ -29,6 +29,16 @@ export default {
         break: '#795548',
         uncategorized: '#9E9E9E',
       },
+      keyframes: {
+        'fade-in': { from: { opacity: '0' } },
+        'slide-up': { from: { opacity: '0', transform: 'translateY(8px)' } },
+        'scale-in': { from: { opacity: '0', transform: 'scale(0.96)' } },
+      },
+      animation: {
+        'fade-in': 'fade-in 150ms ease-out',
+        'slide-up': 'slide-up 150ms ease-out',
+        'scale-in': 'scale-in 150ms ease-out',
+      },
     },
   },
   plugins: [],

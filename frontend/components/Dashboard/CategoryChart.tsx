@@ -1,6 +1,8 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { formatDuration } from '../../utils';
 import type { CategoryStats } from '../../types';
+import { ChartColumn } from 'lucide-react';
+import Card from '../Common/Card';
 
 interface CategoryChartProps {
   categories: CategoryStats[];
@@ -23,7 +25,7 @@ export default function CategoryChart({ categories }: CategoryChartProps) {
           <p className="font-semibold text-gray-900 dark:text-white mb-1">
             {item.icon} {item.name}
           </p>
-          <p className="text-sm text-gray-600 dark:text-gray-400 font-medium">
+          <p className="text-sm tabular-nums text-gray-600 dark:text-gray-400 font-medium">
             {formatDuration(item.value)} ({item.percentage.toFixed(1)}%)
           </p>
         </div>
@@ -47,12 +49,10 @@ export default function CategoryChart({ categories }: CategoryChartProps) {
   );
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50">
+    <Card>
       <div className="flex items-center gap-3 mb-6">
         <div className="p-2 rounded-lg bg-primary-50 dark:bg-primary-900/20">
-          <svg className="w-5 h-5 text-primary-600 dark:text-primary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-          </svg>
+          <ChartColumn className="w-5 h-5 text-primary-600 dark:text-primary-400" />
         </div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white">By Category</h3>
       </div>
@@ -79,6 +79,6 @@ export default function CategoryChart({ categories }: CategoryChartProps) {
       </div>
       
       {renderLegend()}
-    </div>
+    </Card>
   );
 }

@@ -2,6 +2,7 @@ import { Package, Download, CheckCircle2 } from 'lucide-react';
 import type { RegistryPlugin } from '../../types/plugin';
 import Button from '../Common/Button';
 import LoadingSpinner from '../Common/LoadingSpinner';
+import Card from '../Common/Card';
 
 interface PluginCardProps {
   plugin: RegistryPlugin;
@@ -13,7 +14,7 @@ interface PluginCardProps {
 
 export default function PluginCard({ plugin, isInstalled, isInstalling = false, onInstall, onViewDetails }: PluginCardProps) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 hover:shadow-lg transition-shadow">
+    <Card>
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/30 rounded-lg flex items-center justify-center">
@@ -95,6 +96,6 @@ export default function PluginCard({ plugin, isInstalled, isInstalling = false, 
           </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

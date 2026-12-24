@@ -5,6 +5,7 @@ import Toggle from '../Common/Toggle';
 import { Check, X, Trash2, Edit2, RotateCcw } from 'lucide-react';
 import { useStore } from '../../store';
 import { useCreateCategory, useUpdateCategory, useDeleteCategory, useResetSystemCategory } from '../../hooks/useCategories';
+import Card from '../Common/Card';
 
 export const CategoriesSettings: React.FC = () => {
   const categories = useStore((state) => state.categories);
@@ -124,7 +125,7 @@ export const CategoriesSettings: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
+      <Card padding="none" className="p-4 sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
             Categories
@@ -234,7 +235,8 @@ export const CategoriesSettings: React.FC = () => {
                 variant="secondary" 
                 onClick={() => setNewCategory(null)}
               >
-                ✕ Cancel
+                <X className="w-4 h-4 mr-1" />
+                Cancel
               </Button>
             </div>
           </div>
@@ -412,9 +414,9 @@ export const CategoriesSettings: React.FC = () => {
                     <h4 className="font-medium text-gray-900 dark:text-white">
                       {category.name}
                     </h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      {category.is_productive === true && '✓ Productive'}
-                      {category.is_productive === false && '✗ Unproductive'}
+                    <p className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
+                      {category.is_productive === true && <><Check className="w-4 h-4" />Productive</>}
+                      {category.is_productive === false && <><X className="w-4 h-4" />Unproductive</>}
                       {category.is_productive === null && '— Neutral'}
                     </p>
                   </div>
@@ -437,7 +439,7 @@ export const CategoriesSettings: React.FC = () => {
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

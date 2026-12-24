@@ -160,9 +160,7 @@ export default function Header({ onAddEntry, onMenuClick }: HeaderProps) {
         >
           {!(isTrackingPaused && !isThinkingMode) ? (
             <>
-              {/* Show Download icon on small screens, Pause icon on medium+ screens */}
-              <Download className="md:hidden w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
-              <Pause className="hidden md:block w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
+              <Pause className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
               {/* Show "Pause" text only on medium+ screens, like Resume */}
               <span className="hidden md:inline font-medium text-sm sm:text-base">Pause</span>
             </>
@@ -174,7 +172,7 @@ export default function Header({ onAddEntry, onMenuClick }: HeaderProps) {
           )}
         </button>
 
-        {/* Export Button - hidden on small screens where Pause shows as Export */}
+        {/* Export Button - hidden on small screens */}
         <button
           onClick={handleExport}
           className="hidden md:flex items-center gap-1 sm:gap-2 whitespace-nowrap text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 rounded-lg px-2 sm:px-3 py-1.5 sm:py-2 transition-colors duration-200"

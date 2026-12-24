@@ -6,7 +6,8 @@ import { activitiesApi } from '../../services/api/activities';
 import { useStore } from '../../store';
 import type { Activity } from '../../types';
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns';
-import { formatDuration, calculatePercentage } from '../../utils/format';
+import { formatDuration, formatDurationCompact, calculatePercentage } from '../../utils/format';
+import EmptyState from '../Common/EmptyState';
 import Card from '../Common/Card';
 import LoadingSpinner from '../Common/LoadingSpinner';
 
@@ -102,9 +103,7 @@ export default function TopWebsites() {
       
       <div className="space-y-5">
         {domainsList.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-            No website activity recorded for this period
-          </div>
+          <EmptyState icon={Globe}>No website activity recorded for this period</EmptyState>
         ) : (
           domainsList.map((domain: { domain: string; duration_sec: number }, index: number) => {
             const percentage = calculatePercentage(domain.duration_sec, totalDuration);
@@ -129,8 +128,8 @@ export default function TopWebsites() {
                     </span>
                   </div>
                   <div className="text-right flex-shrink-0 ml-4">
-                    <span className="font-bold text-gray-900 dark:text-white text-sm">
-                      {formatDuration(domain.duration_sec)}
+                    <span title={formatDuration(domain.duration_sec)} className="font-bold tabular-nums text-gray-900 dark:text-white text-sm">
+                      {formatDurationCompact(domain.duration_sec)}
                     </span>
                     <span className="text-gray-500 dark:text-gray-400 text-xs ml-2">
                       {percentage.toFixed(1)}%

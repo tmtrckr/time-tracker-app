@@ -1,5 +1,6 @@
 import React from 'react';
 import { Filter, Calendar } from 'lucide-react';
+import Card from '../Common/Card';
 
 interface HistoryFiltersProps {
   filter: 'all' | 'activities' | 'manual' | 'focus';
@@ -17,7 +18,7 @@ export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
   onDateClick,
 }) => {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
+    <Card padding="sm">
       <div className="flex flex-row items-center gap-3 sm:gap-4 flex-wrap">
         {/* Filters */}
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -44,7 +45,7 @@ export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
               <Calendar className="w-4 h-4" />
               <span className="font-medium">Quick Dates:</span>
             </div>
-            <div className="flex gap-1 overflow-x-auto pb-1 -mx-1 px-1 min-w-0 flex-1">
+            <div className="flex gap-1 overflow-x-auto py-1 -mx-1 px-1 min-w-0 flex-1">
               {dateKeys.map((date) => {
                 const dateObj = new Date(date);
                 const isActive = activeDate === date;
@@ -75,6 +76,6 @@ export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 };

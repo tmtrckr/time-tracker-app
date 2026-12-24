@@ -2,7 +2,6 @@ import {
   LayoutDashboard, 
   History, 
   Settings as SettingsIcon, 
-  Timer,
   FileText,
   Package,
   ScrollText,
@@ -10,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../store';
 import type { Settings } from '../../types';
-import { formatDuration } from '../../utils';
+import { formatDuration, formatDurationCompact } from '../../utils';
 import { useTodayTotal } from '../../hooks';
 import { useSettings } from '../../hooks/useSettings';
 import { usePluginFrontend } from '../../hooks/usePluginFrontend';
@@ -60,9 +59,7 @@ export default function Sidebar({ currentView, onNavigate, onClose }: SidebarPro
       {/* Logo */}
       <div className="h-16 flex items-center justify-between px-4 sm:px-6 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
         <div className="flex items-center">
-          <div className="p-2 rounded-lg bg-primary-100 dark:bg-primary-900/30">
-            <Timer className="w-5 h-5 sm:w-6 sm:h-6 text-primary-600 dark:text-primary-400" />
-          </div>
+          <img src="/favicon.svg" alt="" className="w-9 h-9 sm:w-10 sm:h-10" />
           <span className="ml-3 text-lg sm:text-xl font-bold text-gray-900 dark:text-white tracking-tight">TimeTracker</span>
         </div>
         {/* Close button for mobile */}
@@ -80,8 +77,11 @@ export default function Sidebar({ currentView, onNavigate, onClose }: SidebarPro
       {/* Today's Summary */}
       <div className="p-4 sm:p-5 mx-3 sm:mx-4 mt-3 sm:mt-4 bg-gradient-to-br from-primary-50 to-primary-100/50 dark:from-primary-900/20 dark:to-primary-800/10 rounded-xl border border-primary-200/50 dark:border-primary-800/30 shadow-sm">
         <p className="text-xs text-primary-600 dark:text-primary-400 font-semibold uppercase tracking-wide mb-2">Today</p>
-        <p className="text-2xl sm:text-3xl font-bold text-primary-900 dark:text-primary-100 mb-2 sm:mb-3">
-          {isLoadingTodayTotal ? '...' : formatDuration(todayTotal)}
+        <p
+          title={isLoadingTodayTotal ? undefined : formatDuration(todayTotal)}
+          className="text-2xl sm:text-3xl font-bold tabular-nums text-primary-900 dark:text-primary-100 mb-2 sm:mb-3"
+        >
+          {isLoadingTodayTotal ? '...' : formatDurationCompact(todayTotal)}
         </p>
         <div className="flex items-center gap-2">
           <span

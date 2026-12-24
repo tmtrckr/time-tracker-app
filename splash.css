@@ -71,12 +71,15 @@ body {
 }
 
 .splash-logo {
-  font-size: 64px;
-  font-weight: 600;
-  margin-bottom: 0;
   display: inline-block;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.2));
   animation: float 3s ease-in-out infinite;
+}
+
+.splash-logo img {
+  display: block;
+  /* The mark's own tile is the splash blue: the hairline keeps its edge visible */
+  border-radius: 17.5px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .splash-title {

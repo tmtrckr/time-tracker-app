@@ -1,7 +1,7 @@
 //! Tracker module - Core tracking loop for monitoring active windows
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -174,6 +174,7 @@ pub struct Tracker {
     speech: Arc<SpeechSignal>,
     idle_threshold_secs: Arc<Mutex<u64>>,
     prompt_threshold_secs: Arc<Mutex<u64>>,
+    pause_listener: OnceLock<Box<dyn Fn(bool) + Send + Sync>>,
 }
 
 impl Tracker {
@@ -189,6 +190,7 @@ impl Tracker {
             paused: Arc::new(AtomicU8::new(NOT_PAUSED)),
             idle: Arc::new(AtomicBool::new(false)),
             speech,
+            pause_listener: OnceLock::new(),
             idle_threshold_secs: Arc::new(Mutex::new(120)), // 2 minutes default
             prompt_threshold_secs: Arc::new(Mutex::new(300)), // 5 minutes default
         }
@@ -209,25 +211,46 @@ impl Tracker {
         self.running.load(Ordering::SeqCst)
     }
 
+    /// Calls `listener` whenever tracking becomes paused or running again, whoever did it.
+    pub fn on_pause_change(&self, listener: impl Fn(bool) + Send + Sync + 'static) {
+        let _ = self.pause_listener.set(Box::new(listener));
+    }
+
+    fn pause_changed(&self, paused: bool) {
+        if let Some(listener) = self.pause_listener.get() {
+            listener(paused);
+        }
+    }
+
     /// Pause tracking (the user)
     pub fn pause(&self) {
-        self.paused.store(PAUSED_BY_USER, Ordering::SeqCst);
+        if self.paused.swap(PAUSED_BY_USER, Ordering::SeqCst) == NOT_PAUSED {
+            self.pause_changed(true);
+        }
     }
 
     /// Resume tracking (the user)
     pub fn resume(&self) {
-        self.paused.store(NOT_PAUSED, Ordering::SeqCst);
+        if self.paused.swap(NOT_PAUSED, Ordering::SeqCst) != NOT_PAUSED {
+            self.pause_changed(false);
+        }
     }
 
     /// An agent's pause; a pause already in force stays as it is.
     pub fn pause_by_agent(&self) {
-        let _ = self.paused.compare_exchange(NOT_PAUSED, PAUSED_BY_AGENT, Ordering::SeqCst, Ordering::SeqCst);
+        if self.paused.compare_exchange(NOT_PAUSED, PAUSED_BY_AGENT, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            self.pause_changed(true);
+        }
     }
 
     pub fn resume_by_agent(&self) -> Result<(), PausedByUser> {
         match self.paused.compare_exchange(PAUSED_BY_AGENT, NOT_PAUSED, Ordering::SeqCst, Ordering::SeqCst) {
             Err(PAUSED_BY_USER) => Err(PausedByUser),
-            _ => Ok(()),
+            Ok(_) => {
+                self.pause_changed(false);
+                Ok(())
+            }
+            Err(_) => Ok(()),
         }
     }
 
@@ -369,6 +392,20 @@ mod tests {
         let db = Database { conn: Mutex::new(Connection::open_in_memory().unwrap()) };
         db.init().unwrap();
         Tracker::new(Arc::new(db), None, Arc::default())
+    }
+
+    #[test]
+    fn pause_listener_hears_every_change_once() {
+        let tracker = tracker();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&heard);
+        tracker.on_pause_change(move |paused| log.lock().unwrap().push(paused));
+        tracker.pause_by_agent();
+        tracker.pause(); // already paused: nothing new to draw
+        assert!(tracker.resume_by_agent().is_err());
+        tracker.resume();
+        tracker.resume();
+        assert_eq!(*heard.lock().unwrap(), [true, false]);
     }
 
     #[test]

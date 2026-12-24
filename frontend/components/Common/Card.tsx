@@ -6,6 +6,7 @@ interface CardProps {
   padding?: 'none' | 'sm' | 'md' | 'lg';
 }
 
+/** The one flat surface: border, 12px radius, no shadow, no hover. */
 const Card: React.FC<CardProps> = ({ 
   children, 
   className = '',
@@ -19,7 +20,7 @@ const Card: React.FC<CardProps> = ({
   };
   
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 transition-all duration-200 hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-gray-900/50 ${paddingClasses[padding]} ${className}`}>
+    <div className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 ${paddingClasses[padding]} ${className}`}>
       {children}
     </div>
   );

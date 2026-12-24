@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { captureApi, type CaptureState, type ModelProgress } from '../services/api/capture';
-import { handleApiError } from '../utils/toast';
+import { handleApiError, showSuccess } from '../utils/toast';
 import { useTauriListen } from './useTauriListen';
 
 const STATE = ['capture', 'state'];
@@ -44,12 +44,15 @@ export function useCaptureModels() {
   return { ...models, progress: progress.data };
 }
 
-/** A mutation that is tried once (a cancelled download must not restart) and reports its error. */
-function useCaptureMutation<V, R>(run: (variables: V) => Promise<R>, invalidate: string[][], failure: string) {
+/** A mutation that is tried once (a cancelled download must not restart) and reports its error, and its success when named. */
+function useCaptureMutation<V, R>(run: (variables: V) => Promise<R>, invalidate: string[][], failure: string, success?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
     retry: false,
+    onSuccess: () => {
+      if (success) showSuccess(success);
+    },
     onError: (error) => handleApiError(error, failure),
     onSettled: () => Promise.all(invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
@@ -65,15 +68,21 @@ export function useCaptureActions() {
       [STATE],
       'Failed to change transcription',
     ),
-    setConfig: useCaptureMutation(captureApi.setConfig, [CONFIG, STATE, MODELS, TRANSCRIPTS], 'Failed to save transcription settings'),
-    selectModel: useCaptureMutation(captureApi.selectModel, [CONFIG, STATE, MODELS], 'Failed to change the model'),
+    setConfig: useCaptureMutation(
+      captureApi.setConfig,
+      [CONFIG, STATE, MODELS, TRANSCRIPTS],
+      'Failed to save transcription settings',
+      'Transcription settings saved',
+    ),
+    selectModel: useCaptureMutation(captureApi.selectModel, [CONFIG, STATE, MODELS], 'Failed to change the model', 'Model changed'),
     downloadModel: useCaptureMutation(captureApi.downloadModel, [STATE, MODELS], 'Failed to download the model'),
     cancelDownload: useCaptureMutation(captureApi.cancelDownload, [MODELS], 'Failed to cancel the download'),
-    deleteModel: useCaptureMutation(captureApi.deleteModel, [STATE, MODELS], 'Failed to delete the model'),
+    deleteModel: useCaptureMutation(captureApi.deleteModel, [STATE, MODELS], 'Failed to delete the model', 'Model deleted successfully'),
     addCustomModel: useCaptureMutation(
       ({ name, engine, path }: { name: string; engine: string; path: string }) => captureApi.addCustomModel(name, engine, path),
       [MODELS],
       'Failed to add the model',
+      'Model added',
     ),
   };
 }

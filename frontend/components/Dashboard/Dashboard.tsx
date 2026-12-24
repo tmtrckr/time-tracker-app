@@ -12,6 +12,8 @@ import DailyTrend from './DailyTrend';
 import TopWebsites from './TopWebsites';
 import { SkeletonCard } from '../Common/SkeletonLoader';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
+import EmptyState from '../Common/EmptyState';
+import { CalendarOff } from 'lucide-react';
 import type { TimelineBlock, CategoryStats, AppStats, Category } from '../../types';
 import type { PluginDashboardWidget } from '../../types/pluginFrontend';
 
@@ -280,9 +282,7 @@ export default function Dashboard() {
       {/* Timeline */}
       {timelineBlocks.length > 0 && <Timeline blocks={timelineBlocks} />}
       {timelineBlocks.length === 0 && (
-        <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-          No activity data available for the selected period
-        </div>
+        <EmptyState icon={CalendarOff}>No activity data available for the selected period</EmptyState>
       )}
     </div>
   );
