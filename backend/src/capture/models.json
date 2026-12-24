@@ -1,5 +1,68 @@
 [
   {
+    "id": "parakeet-ultra-int8",
+    "name": "Parakeet Ultra",
+    "engine": "parakeet",
+    "languages": [
+      "en",
+      "es",
+      "fr",
+      "de",
+      "bg",
+      "hr",
+      "cs",
+      "da",
+      "nl",
+      "et",
+      "fi",
+      "el",
+      "hu",
+      "it",
+      "lv",
+      "lt",
+      "mt",
+      "pl",
+      "pt",
+      "ro",
+      "sk",
+      "sl",
+      "sv",
+      "ru",
+      "uk"
+    ],
+    "language_selectable": false,
+    "size_mb": 763,
+    "recommended": true,
+    "licence": "CC-BY-4.0, Parakeet Ultra by Moondream, post-trained from NVIDIA Parakeet TDT 0.6B v3; ONNX export by maaaaat",
+    "attribution_url": "https://huggingface.co/maaaaat/parakeet-ultra-onnx",
+    "files": [
+      {
+        "path": "encoder-model.int8.onnx",
+        "url": "https://huggingface.co/maaaaat/parakeet-ultra-onnx/resolve/b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d/encoder-model.int8.onnx",
+        "bytes": 690342651,
+        "sha256": "093e6544a9c8ac0bc77a2052bfdec37757deff5ae7c854be45810b85284444d4"
+      },
+      {
+        "path": "decoder_joint-model.int8.onnx",
+        "url": "https://huggingface.co/maaaaat/parakeet-ultra-onnx/resolve/b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d/decoder_joint-model.int8.onnx",
+        "bytes": 72525795,
+        "sha256": "5da4fbc9bc283e0a98fe23b2b5129bd723785b215408ee7151de13dfcb7eb4bc"
+      },
+      {
+        "path": "nemo128.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/nemo128.onnx",
+        "bytes": 139764,
+        "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"
+      },
+      {
+        "path": "vocab.txt",
+        "url": "https://huggingface.co/maaaaat/parakeet-ultra-onnx/resolve/b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d/vocab.txt",
+        "bytes": 93939,
+        "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+      }
+    ]
+  },
+  {
     "id": "parakeet-tdt-0.6b-v3-int8",
     "name": "Parakeet TDT 0.6B v3",
     "engine": "parakeet",
@@ -32,7 +95,7 @@
     ],
     "language_selectable": false,
     "size_mb": 671,
-    "recommended": true,
+    "recommended": false,
     "licence": "CC-BY-4.0, NVIDIA Parakeet TDT 0.6B v3; ONNX export by istupakov",
     "attribution_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
     "files": [

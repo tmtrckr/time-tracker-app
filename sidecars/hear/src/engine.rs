@@ -14,7 +14,7 @@ pub struct Transcript {
     pub lang: Option<String>,
 }
 
-/// Phrase lengths of the warm-up: a short one and about the longest the segmenter sends.
+/// Phrase lengths of the warm-up: a short one and a long one.
 const WARM_UP_SECONDS: [f32; 2] = [1.5, 8.0];
 
 pub trait Engine: Send {

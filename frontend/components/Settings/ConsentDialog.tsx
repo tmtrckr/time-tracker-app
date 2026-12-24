@@ -23,7 +23,7 @@ export const ConsentDialog: React.FC<ConsentDialogProps> = ({ retentionDays, mod
       ("them") and turn speech into text on this computer.
     </p>
     <p>
-      Audio is not saved; only the text is, in TimeTracker's local database,{' '}
+      Only the text is saved (audio too if you turn on <strong>Save Audio</strong>), on this computer,{' '}
       {retentionDays > 0 ? `for ${retentionDays} days (changeable)` : 'until you delete it (changeable)'}.
     </p>
     <p>

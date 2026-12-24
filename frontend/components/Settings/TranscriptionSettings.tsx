@@ -66,7 +66,7 @@ const StatusCard: React.FC<StatusCardProps> = ({ state, pending, onToggle }) => 
         onChange={onToggle}
         disabled={pending || !state.owner}
         label="Transcription"
-        description="Turn what you say and hear into text on this computer. Audio is not saved"
+        description="Turn what you say and hear into text on this computer"
       />
       {!state.owner && <Warning>Another TimeTracker instance is in charge of transcription.</Warning>}
       {state.phase === 'paused' && (
@@ -80,6 +80,11 @@ const StatusCard: React.FC<StatusCardProps> = ({ state, pending, onToggle }) => 
               Retry
             </Button>
           )}
+        </Warning>
+      )}
+      {state.warning && (
+        <Warning>
+          <p className="break-words">Audio is not being saved: {state.warning}</p>
         </Warning>
       )}
       {systemMissing && !micMissing && <Warning>System audio unavailable — recording microphone only.</Warning>}
@@ -190,6 +195,12 @@ const BehaviourCard: React.FC<{ config: CaptureConfig; onChange: (patch: Partial
         label="Resume on Launch"
         description="Start listening again when the app starts, if it was on"
       />
+      <Toggle
+        checked={config.save_audio}
+        onChange={(save_audio) => onChange({ save_audio })}
+        label="Save Audio"
+        description="Keep the sound of each phrase, yours and other people's, unencrypted in the “audio” folder of TimeTracker's data directory. Deleted together with its transcript"
+      />
       <label className="block">
         <span className={labelClass}>Keep Transcripts (days)</span>
         <input
@@ -202,7 +213,7 @@ const BehaviourCard: React.FC<{ config: CaptureConfig; onChange: (patch: Partial
           onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <p className={helpClass}>Older transcripts are deleted daily. 0 keeps them forever</p>
+        <p className={helpClass}>Older transcripts and saved audio are deleted daily. 0 keeps them forever</p>
       </label>
       {shorten !== null && (
         <ConfirmDialog
@@ -214,7 +225,7 @@ const BehaviourCard: React.FC<{ config: CaptureConfig; onChange: (patch: Partial
             setDays(String(config.retention_days));
           }}
         >
-          <p>Transcripts older than {shorten} days are deleted now. This cannot be undone.</p>
+          <p>Transcripts and saved audio older than {shorten} days are deleted now. This cannot be undone.</p>
         </ConfirmDialog>
       )}
     </SettingsCard>

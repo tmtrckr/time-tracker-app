@@ -60,6 +60,8 @@ pub struct Args {
     /// With `input_wav`: pace the files at their own speed (the bench); otherwise read as fast as the pipeline takes them.
     pub realtime: bool,
     pub list_devices: bool,
+    /// Keeps the audio of each phrase here as `<started_at_ms>-<source>.wav`. Without it no audio is written.
+    pub audio_dir: Option<PathBuf>,
     /// Writes the 16 kHz mono audio the pipeline works on to WAV files here.
     #[cfg(debug_assertions)]
     pub dump_dir: Option<PathBuf>,
@@ -67,8 +69,9 @@ pub struct Args {
 
 pub const USAGE: &str = "tt-hear: turns speech on this computer into text; speaks JSON lines on stdout (stop line or EOF on stdin ends it)\n\
 usage: tt-hear --model-dir <dir> [--engine parakeet|moonshine|sensevoice|null] [--model-id ID] [--lang auto|xx]\n\
-       [--vad silero|energy] [--vad-model <file>] [--pause-ms 800] [--max-segment-ms 12000] [--min-speech-ms 400]\n\
+       [--vad silero|energy] [--vad-model <file>] [--pause-ms 2000] [--max-segment-ms 30000] [--min-speech-ms 400]\n\
        [--threads N] [--parent-pid PID] [--mic-device ID] [--system-device ID] [--input-wav mic=a.wav,system=b.wav [--realtime]]\n\
+       [--audio-dir <dir>]\n\
        tt-hear --list-devices";
 
 pub enum Parsed {
@@ -94,8 +97,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         engine: EngineKind::Parakeet,
         vad: VadKind::Silero,
         vad_model: None,
-        pause_ms: 800,
-        max_segment_ms: 12000,
+        pause_ms: 2000,
+        max_segment_ms: 30000,
         min_speech_ms: 400,
         threads: default_threads,
         parent_pid: None,
@@ -104,6 +107,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         input_wav: Vec::new(),
         realtime: false,
         list_devices: false,
+        audio_dir: None,
         #[cfg(debug_assertions)]
         dump_dir: None,
     };
@@ -113,6 +117,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--help" | "-h" => return Ok(Parsed::Help),
             "--model-dir" => a.model_dir = Some(value(&flag, it.next())?.into()),
             "--model-id" => a.model_id = value(&flag, it.next())?,
+            "--audio-dir" => a.audio_dir = Some(value(&flag, it.next())?.into()),
             "--lang" => a.lang = value(&flag, it.next())?,
             "--vad-model" => a.vad_model = Some(value(&flag, it.next())?.into()),
             "--pause-ms" => a.pause_ms = number(&flag, it.next())?,

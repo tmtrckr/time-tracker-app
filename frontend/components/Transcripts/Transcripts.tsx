@@ -70,7 +70,7 @@ const Day: React.FC<{ day: Date }> = ({ day }) => {
           onConfirm={() => deleteSession.mutate(deleting, { onSuccess: () => showSuccess('Session deleted successfully') })}
           onClose={() => setDeleting(null)}
         >
-          <p>The whole session is deleted, including any lines from another day. This cannot be undone.</p>
+          <p>The whole session is deleted, with its saved audio and any lines from another day. This cannot be undone.</p>
         </ConfirmDialog>
       )}
     </div>
@@ -114,7 +114,7 @@ const Transcripts: React.FC = () => {
           onConfirm={() => deleteAll.mutate(undefined, { onSuccess: () => showSuccess('All transcripts deleted') })}
           onClose={() => setAskDelete(false)}
         >
-          <p>Every transcript of every day is deleted. This cannot be undone.</p>
+          <p>Every transcript of every day is deleted, with all saved audio. This cannot be undone.</p>
         </ConfirmDialog>
       )}
     </div>

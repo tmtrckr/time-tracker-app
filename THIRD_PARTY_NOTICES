@@ -55,6 +55,12 @@ Silero VAD v4.0        https://github.com/snakers4/silero-vad
 Speech models downloaded at the user's request (not bundled)
 ================================================================================
 
+Parakeet Ultra
+  CC-BY-4.0. (c) Moondream; post-trained from NVIDIA Parakeet TDT 0.6B v3.
+  Original model: https://huggingface.co/moondream/parakeet-ultra
+  Modified: converted to ONNX and quantized to int8 by maaaaat
+    https://huggingface.co/maaaaat/parakeet-ultra-onnx
+
 NVIDIA Parakeet TDT 0.6B v3 and v2
   CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). (c) NVIDIA Corporation.
   Original models: https://huggingface.co/nvidia

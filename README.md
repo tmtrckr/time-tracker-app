@@ -80,7 +80,7 @@ The application supports keyboard shortcuts for quick navigation and actions:
 
 Both are optional and **off by default**.
 
-- **[Transcription](docs/transcription.md)**: turns speech from your microphone and your computer's sound output into text, offline, next to your activity timeline. Speech counts as activity. Audio is not saved.
+- **[Transcription](docs/transcription.md)**: turns speech from your microphone and your computer's sound output into text, offline, next to your activity timeline. Speech counts as activity. Audio is saved only if you ask for it.
 - **[Agents (MCP)](docs/agents-mcp.md)**: the `tt-mcp` bridge lets an assistant on the same computer read your time data; transcripts and changes need their own switches.
 
 It records other people's speech and can show your data to agents: read **[Privacy](docs/privacy.md)** first.

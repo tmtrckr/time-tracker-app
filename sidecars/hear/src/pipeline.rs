@@ -10,7 +10,6 @@ use crate::ring::Consumer;
 use crate::segment::{Segment, Segmenter, SegmenterConfig, FRAME};
 use crate::vad::Vad;
 use std::collections::VecDeque;
-#[cfg(debug_assertions)]
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -98,6 +97,9 @@ pub struct Hub {
     out: Sender<Message>,
     pub stop: Arc<Stop>,
     pub segmenter: SegmenterConfig,
+    /// Where the audio of each phrase is kept, when the user asked for it.
+    pub audio_dir: Option<PathBuf>,
+    audio_failed: AtomicBool,
     /// Where the audio of each stream is written (debug builds, `--dump-dir`).
     #[cfg(debug_assertions)]
     pub dump_dir: Option<PathBuf>,
@@ -127,6 +129,8 @@ impl Hub {
             out,
             stop,
             segmenter,
+            audio_dir: None,
+            audio_failed: AtomicBool::new(false),
             #[cfg(debug_assertions)]
             dump_dir: None,
             queue: Mutex::new(Queue { jobs: Backlog::new(max_backlog_ms), episode_ms: [0; 2], closed: false }),
@@ -243,6 +247,17 @@ impl Hub {
         }
     }
 
+    // Only for a phrase that yields text, so no audio is kept without a transcript. A failure is reported once.
+    fn save_audio(&self, job: &Job) {
+        let Some(dir) = &self.audio_dir else { return };
+        let path = dir.join(format!("{}-{}.wav", job.start_ms, job.source.as_str()));
+        if let Err(e) = write_wav(&path, &job.samples) {
+            if !self.audio_failed.swap(true, Ordering::SeqCst) {
+                self.error("audio_write", format!("{}: {e}", path.display()));
+            }
+        }
+    }
+
     // Queue a phrase; what the cap pushes out is counted now and reported when the queue has caught up.
     fn enqueue(&self, job: Job) {
         let ms = job.end_ms.saturating_sub(job.start_ms).max(1);
@@ -314,6 +329,18 @@ impl Dump {
             self.unflushed = 0;
         }
     }
+}
+
+fn write_wav(path: &Path, samples: &[f32]) -> Result<(), hound::Error> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let spec = hound::WavSpec { channels: 1, sample_rate: TARGET_RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+    let mut writer = hound::WavWriter::create(path, spec)?;
+    for s in samples {
+        writer.write_sample((s.clamp(-1.0, 1.0) * 32767.0) as i16)?;
+    }
+    writer.finalize()
 }
 
 /// Turns the audio of one source into phrases. Pure: no threads, no clock.
@@ -435,7 +462,8 @@ fn run_stream(source: Source, mut stream: NewStream, vad: &mut dyn Vad, hub: &Hu
         for s in segments {
             let at = |sample: u64| base_ms + sample * 1000 / u64::from(TARGET_RATE);
             let (start_ms, end_ms) = (at(s.start_sample), at(s.end_sample));
-            hub.enqueue(Job { source, start_ms, end_ms, samples: s.samples, closed_ms: now_ms() });
+            let job = Job { source, start_ms, end_ms, samples: s.samples, closed_ms: now_ms() };
+            hub.enqueue(job);
         }
     };
     loop {
@@ -501,6 +529,8 @@ pub fn run_worker(mut engine: Box<dyn Engine>, hub: Arc<Hub>) {
                 let lang = t.lang.filter(|l| !l.is_empty()).unwrap_or_else(|| lang::detect(&text).to_string());
                 let emitted = now_ms();
                 hub.record_lag(emitted, emitted.saturating_sub(job.closed_ms));
+                // Before the segment: the host may delete the file as soon as it hears of it.
+                hub.save_audio(&job);
                 hub.send(Message::Segment {
                     kind: Kind::Speech,
                     seq,
@@ -558,6 +588,33 @@ mod tests {
             rx.try_iter().collect::<Vec<_>>(),
             vec![Message::Activity { source: Source::Mic, at_ms: 5_000 }, Message::Activity { source: Source::System, at_ms: 6_000 }]
         );
+    }
+
+    /// Answers one phrase after another from a list.
+    struct Scripted(std::vec::IntoIter<Result<&'static str, &'static str>>);
+
+    impl Engine for Scripted {
+        fn transcribe(&mut self, _: &[f32]) -> Result<crate::engine::Transcript, String> {
+            let text = self.0.next().expect("one answer per phrase")?;
+            Ok(crate::engine::Transcript { text: text.into(), lang: None })
+        }
+    }
+
+    #[test]
+    fn audio_is_kept_only_for_phrases_with_text() {
+        let dir = std::env::temp_dir().join(format!("tt-hear-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut hub, _rx) = hub(3_000);
+        Arc::get_mut(&mut hub).unwrap().audio_dir = Some(dir.clone());
+        // The first is pushed out of the backlog; then "Mm.", an engine error and a sentence.
+        for start_ms in [0, 1000, 2000, 3000] {
+            hub.enqueue(Job { source: Source::Mic, samples: vec![0.1; 16], start_ms, end_ms: start_ms + 1000, closed_ms: 0 });
+        }
+        hub.close();
+        run_worker(Box::new(Scripted(vec![Ok("Mm."), Err("broken"), Ok("hello")].into_iter())), hub);
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(kept, ["3000-mic.wav"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

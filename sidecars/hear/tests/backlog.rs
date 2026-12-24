@@ -1,5 +1,5 @@
-// AC7: when more than 30 s of untranscribed audio waits, the oldest queued segments are skipped and reported, so the
-// transcript catches up instead of lagging further behind (tech plan H19).
+// AC6: when more audio waits than the cap (10 min in `main.rs`; small here), the oldest queued segments are skipped and
+// reported, so the transcript catches up instead of lagging further behind (tech plan H19).
 use tt_hear::backlog::Backlog;
 use tt_capture_proto::Source;
 

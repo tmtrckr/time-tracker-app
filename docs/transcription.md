@@ -11,7 +11,7 @@ Read [Privacy](privacy.md) before turning it on: it records other people's speec
 | `mic` | me | Your microphone |
 | `system` | them | Your computer's sound output: calls, but also videos and music |
 
-The two are transcribed separately and never mixed. Audio is not written to disk; only the text is stored.
+The two are transcribed separately and never mixed. Only the text is stored, unless you turn on **Save Audio**.
 
 Speakers without headphones let the microphone pick up the sound output, so the same words can appear under both sources. TimeTracker does not remove these echoes.
 
@@ -56,7 +56,8 @@ Speech recognition runs locally on the CPU. Models are downloaded on request fro
 
 | Model | Size | Languages | Licence |
 |---|---|---|---|
-| Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3-int8`, default) | 671 MB | 25 European, detected automatically | CC-BY-4.0, NVIDIA; ONNX export by istupakov |
+| Parakeet Ultra (`parakeet-ultra-int8`, default) | 763 MB | 25 European, detected automatically | CC-BY-4.0, Moondream (post-trained from NVIDIA Parakeet v3); ONNX export by maaaaat |
+| Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3-int8`) | 671 MB | 25 European, detected automatically | CC-BY-4.0, NVIDIA; ONNX export by istupakov |
 | Parakeet TDT 0.6B v2 (`parakeet-tdt-0.6b-v2-int8`) | 646 MB | English | CC-BY-4.0, NVIDIA; ONNX export by istupakov |
 | Moonshine Base (`moonshine-base-en`) | 251 MB | English | MIT, Useful Sensors; ONNX export by onnx-community |
 | SenseVoice Small (`sense-voice-int8`) | 240 MB | Chinese, English, Japanese, Korean, Cantonese; auto or fixed | FunASR Model License, FunAudioLLM; ONNX export by sherpa-onnx |
@@ -83,12 +84,17 @@ Open **Add a Custom Local Model** and give a name, an engine and the folder path
 
 Transcripts are shown by day in the **Transcripts** view and per activity in **History**. You can delete one session or everything. **Keep Transcripts (days)** defaults to **30** (0 keeps them forever). See [Privacy](privacy.md#deleting).
 
+## Saved audio
+
+**Save Audio** (off by default) keeps each transcribed phrase as `<started_at_ms>-<mic|system>.wav` (16 kHz mono, about 115 MB per hour of speech) in the `audio` folder of the data directory (`%APPDATA%\timetracker\audio` on Windows), so a transcript can be checked against what was said. The name matches the line's start time. Recordings are kept as long as transcripts and deleted with them; turning the setting off keeps those already made until then.
+
 ## Performance
 
-- A phrase ends after an 800 ms pause or at 12 seconds. Phrases with less than 0.4 s of speech are dropped.
+- Accuracy comes before speed. A phrase ends after a 2 second pause or at 30 seconds, so the model gets whole sentences. Phrases with less than 0.4 s of speech are dropped.
 - The speech process runs below normal priority on at most half of the cores.
-- If transcription falls more than 30 seconds behind, the oldest audio is dropped and the status shows how much.
-- **Latency has not been measured.** The goal is text within 5 seconds of the end of a phrase (p95) with the default model on a CPU-only laptop. No real model has been run through the finished pipeline yet.
+- Audio waiting to be transcribed is held in memory, up to 10 minutes. Beyond that the oldest is dropped and the status shows how much. Pausing or stopping closes the devices at once and then spends up to 30 seconds transcribing what is waiting (status **Stopping**); if you resume or turn transcription on during that time, listening starts only when it has finished.
+- Pausing or turning transcription off closes the microphone at once, then finishes transcribing what was heard, for up to 30 seconds. Quitting the app does not wait: what was not yet transcribed is lost.
+- **Latency has not been measured.** Text can appear half a minute or more after it was said. No real model has been run through the finished pipeline yet.
 
 ## Platforms
 

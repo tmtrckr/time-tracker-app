@@ -1,5 +1,5 @@
 //! Phrase segments from VAD probabilities . A segment closes after `pause_ms` of silence or when it
-//! reaches `max_ms`; a forced cut falls in the quietest 20 ms window of the last second so it lands between words, not in
+//! reaches `max_ms`; a forced cut falls in the quietest 20 ms window of the last five seconds so it lands between words, not in
 //! one; under `min_speech_ms` of voiced audio is dropped. The VAD probability is an input, so none of this needs a model.
 use std::collections::VecDeque;
 
@@ -12,9 +12,7 @@ const SPEECH_ON: f32 = 0.5;
 const SPEECH_OFF: f32 = 0.35; // hysteresis: once speaking, a dip under 0.5 does not count as silence
 const CUT_WINDOW: usize = RATE / 50; // 20 ms
 const CUT_STRIDE: usize = RATE / 200; // 5 ms
-const CUT_SEARCH: usize = RATE; // the last second
-const SOFT_START_MS: usize = 4000; // a segment this long starts to settle for shorter pauses
-const SOFT_PAUSE_MS: usize = 250; // the shortest pause that ends a long segment
+const CUT_SEARCH: usize = 5 * RATE; // the last five seconds: long enough to hold a gap between words
 
 #[derive(Debug, Clone, Copy)]
 pub struct SegmenterConfig {
@@ -94,7 +92,7 @@ impl Segmenter {
         }
         let mut closed = Vec::new();
         if let Some(o) = &self.open {
-            if o.silence_frames * FRAME >= self.pause_for(o.last_voiced_end) * RATE / 1000 {
+            if o.silence_frames * FRAME >= self.cfg.pause_ms * RATE / 1000 {
                 closed.extend(self.finish(false));
                 return closed;
             }
@@ -103,20 +101,6 @@ impl Segmenter {
             }
         }
         closed
-    }
-
-    /// The pause (ms) that ends a segment holding `speech_samples` of speech so far. Real talk pauses mid-sentence, so a short
-    /// segment waits the full `pause_ms`; but fluent speech has no such pause, and a segment that grows long would be cut at
-    /// `max_ms` in the middle of a word or phrase. So from `SOFT_START_MS` on the pause that counts shrinks, down to
-    /// `SOFT_PAUSE_MS`, and a long segment ends at the first small gap between phrases instead.
-    fn pause_for(&self, speech_samples: usize) -> usize {
-        let (pause, max) = (self.cfg.pause_ms, self.cfg.max_ms);
-        if pause <= SOFT_PAUSE_MS || max <= SOFT_START_MS {
-            return pause;
-        }
-        let span = ((max - SOFT_START_MS) / 2).max(1);
-        let into = (speech_samples * 1000 / RATE).saturating_sub(SOFT_START_MS).min(span);
-        pause - (pause - SOFT_PAUSE_MS) * into / span
     }
 
     /// Whether the last frame was voiced (with the hysteresis above).
@@ -148,7 +132,7 @@ impl Segmenter {
         Some(Segment { samples: o.samples[..end].to_vec(), start_sample: o.start, end_sample: o.start + end as u64, forced })
     }
 
-    // The segment reached its maximum: cut where the last second is quietest and carry the rest into the next segment.
+    // The segment reached its maximum: cut where its last seconds are quietest and carry the rest into the next segment.
     fn cut(&mut self) -> Option<Segment> {
         let o = self.open.as_mut()?;
         let len = o.samples.len();

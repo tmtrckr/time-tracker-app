@@ -51,7 +51,8 @@ pub fn is_non_lexical(text: &str) -> bool {
 
 /// The text to report for an engine result, or `None` when nothing useful is left.
 pub fn clean(text: &str) -> Option<String> {
-    let text = collapse_repeats(text.trim());
+    // Parakeet writes `<unk>` where its vocabulary has no character (quotes, dashes).
+    let text = collapse_repeats(&text.replace("<unk>", " "));
     if text.is_empty() || is_non_lexical(&text) {
         None
     } else {

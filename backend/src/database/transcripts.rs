@@ -3,7 +3,7 @@
 use super::common::{Database, OptionalExtension};
 use rusqlite::{params, Result, Row};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tt_capture_proto::Source;
 
 /// How far past an activity's recorded duration a segment still belongs to it: the tracker saves durations every few seconds.
@@ -151,6 +151,19 @@ impl Database {
         tx.execute("DELETE FROM transcript_segments WHERE session_id = ?", params![id])?;
         tx.execute("DELETE FROM transcript_sessions WHERE id = ?", params![id])?;
         tx.commit()
+    }
+
+    /// `(started_at_ms, source)` of the segments of a session, or of all: the names of their saved audio.
+    pub fn segment_starts(&self, session_id: Option<i64>) -> Result<HashSet<(i64, Source)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT started_at_ms, source FROM transcript_segments WHERE ?1 IS NULL OR session_id = ?1")?;
+        let rows = stmt.query_map(params![session_id], |row| {
+            let source: String = row.get(1)?;
+            // The column's CHECK constraint admits nothing but 'mic' and 'system'.
+            Ok((row.get(0)?, Source::parse(&source).unwrap_or(Source::System)))
+        })?;
+        rows.collect()
     }
 
     pub fn delete_all_transcripts(&self) -> Result<()> {

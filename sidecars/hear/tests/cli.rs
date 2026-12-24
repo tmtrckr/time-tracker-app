@@ -28,6 +28,21 @@ fn stop_line_exits_within_2s() {
     assert!(run.exits_within(2000), "still running 2 s after stop");
 }
 
+/// A stop in the middle of a phrase: what was heard is transcribed before the process leaves.
+#[test]
+fn stop_line_transcribes_what_was_heard() {
+    let dir = TempDir::new("drain");
+    let mic = dir.path("mic.wav");
+    write_wav(&mic, 16_000, 1, 120.0, |t| (t * 220.0 * std::f32::consts::TAU).sin() * 0.4);
+    let inputs = format!("mic={}", mic.display());
+    let mut run = Run::start(&dir, &["--engine", "null", "--vad", "energy", "--realtime", "--input-wav", &inputs]);
+    // The second report is a second into the phrase: long enough not to be dropped as noise.
+    run.collect_until(|m| m.iter().filter(|m| matches!(m, Message::Activity { .. })).count() == 2);
+    run.child.stdin.as_mut().unwrap().write_all(tt_capture_proto::STOP_LINE.as_bytes()).unwrap();
+    let after = run.collect_to_exit();
+    assert!(after.iter().any(|m| matches!(m, Message::Segment { .. })), "{after:?}");
+}
+
 #[test]
 fn exits_on_stdin_eof_and_parent_exit() {
     let dir = TempDir::new("eof");

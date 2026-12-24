@@ -20,6 +20,8 @@ export interface CaptureState {
   dropped_mic_ms: number;
   dropped_system_ms: number;
   error: { code: string; message: string } | null;
+  /** Audio that could not be saved; transcription goes on. */
+  warning: string | null;
   malformed_lines: number;
   owner: boolean;
 }
@@ -34,6 +36,7 @@ export interface CaptureConfig {
   mic_device: string;
   system_device: string;
   speech_is_activity: boolean;
+  save_audio: boolean;
 }
 
 export interface DeviceEntry {

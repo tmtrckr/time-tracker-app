@@ -89,10 +89,9 @@ fn pause_is_configurable() {
     assert!(segs[0].1 < speech + RATE * 600 / 1000, "closed before 0.6 s with a 0.3 s pause");
 }
 
-// Real talk: pauses inside a sentence are common, fluent runs have none. The pause that ends a segment is the full
-// `pause_ms` for a short one and settles towards 250 ms as it grows long, so the 12 s cut falls between phrases, not in them.
+// Accuracy over speed: the model gets whole sentences, so only a real pause ends a segment, however long it has grown.
 fn talk() -> SegmenterConfig {
-    SegmenterConfig { pause_ms: 800, max_ms: 12_000, min_speech_ms: 400 }
+    SegmenterConfig { pause_ms: 2000, max_ms: 30_000, min_speech_ms: 400 }
 }
 
 #[test]
@@ -102,7 +101,7 @@ fn pause_inside_a_short_phrase_does_not_split_it() {
     let mut audio = tone(a, 0.3, 0);
     audio.extend(vec![0.0; gap]); // a 0.5 s hesitation
     audio.extend(tone(a, 0.3, 0));
-    audio.extend(vec![0.0; RATE]);
+    audio.extend(vec![0.0; 3 * RATE]);
     let segs = feed(&mut s, &audio, |i| if i < a || (i >= a + gap && i < 2 * a + gap) { SPEECH } else { QUIET }, 0);
     assert_eq!(segs.len(), 1, "one phrase, not two halves");
     assert!(!segs[0].0.forced);
@@ -110,14 +109,14 @@ fn pause_inside_a_short_phrase_does_not_split_it() {
 }
 
 #[test]
-fn long_segment_ends_at_a_short_pause_instead_of_a_forced_cut() {
+fn breath_in_a_long_segment_does_not_end_it() {
     let mut s = Segmenter::new(talk());
-    let speech = 8 * RATE;
+    let (speech, breath) = (20 * RATE, RATE * 1500 / 1000);
     let mut audio = tone(speech, 0.3, 0);
-    audio.extend(vec![0.0; RATE * 300 / 1000]); // a 0.3 s breath between two phrases
+    audio.extend(vec![0.0; breath]);
     audio.extend(tone(RATE, 0.3, 0));
-    let segs = feed(&mut s, &audio, |i| if i < speech || i >= speech + RATE * 300 / 1000 { SPEECH } else { QUIET }, 0);
-    assert_eq!(segs.len(), 1, "closed at the breath");
+    audio.extend(vec![0.0; 3 * RATE]);
+    let segs = feed(&mut s, &audio, |i| if i < speech || (i >= speech + breath && i < speech + breath + RATE) { SPEECH } else { QUIET }, 0);
+    assert_eq!(segs.len(), 1, "one segment across a pause shorter than 2 s");
     assert!(!segs[0].0.forced);
-    assert!((segs[0].0.end_sample as usize) <= speech + RATE * 300 / 1000);
 }

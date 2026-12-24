@@ -136,7 +136,8 @@ impl TrayState {
 
 /// The tray's wording for a `capture-state` payload; `None` while nothing is listening.
 pub fn listening_label(state: &serde_json::Value) -> Option<&'static str> {
-    if state["running"] != true {
+    // While paused or stopping, the devices are closed or closing: what is left is transcribing the last phrases.
+    if state["running"] != true || matches!(state["phase"].as_str(), Some("paused" | "stopping")) {
         return None;
     }
     let off = |source: &str| state[source].is_null() || state[source]["state"] == "unavailable";
@@ -350,6 +351,7 @@ mod tests {
         assert_eq!(listening_label(&state(open.clone())), Some("mic + system"));
         assert_eq!(listening_label(&state(json!({ "state": "unavailable" }))), Some("mic only"));
         assert_eq!(listening_label(&json!({ "running": false, "mic": null, "system": null })), None);
+        assert_eq!(listening_label(&json!({ "running": true, "phase": "stopping", "mic": open.clone(), "system": open })), None);
     }
 
     #[test]

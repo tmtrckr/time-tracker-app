@@ -16,11 +16,11 @@ fn tone(bursts: &'static [(f32, f32)], freq: f32) -> impl Fn(f32) -> f32 {
     }
 }
 
-/// Two phrases on each source, at different rates and layouts.
+/// Two phrases on each source, further apart than the default pause, at different rates and layouts.
 fn two_sources(dir: &TempDir) -> String {
     let (mic, system) = (dir.path("mic.wav"), dir.path("system.wav"));
-    write_wav(&mic, 16_000, 1, 6.0, tone(&[(0.5, 2.0), (3.0, 4.5)], 220.0));
-    write_wav(&system, 48_000, 2, 6.0, tone(&[(1.0, 2.5), (3.5, 5.0)], 330.0));
+    write_wav(&mic, 16_000, 1, 9.0, tone(&[(0.5, 2.0), (4.5, 6.0)], 220.0));
+    write_wav(&system, 48_000, 2, 9.0, tone(&[(1.0, 2.5), (5.0, 6.5)], 330.0));
     format!("mic={},system={}", mic.display(), system.display())
 }
 
@@ -114,4 +114,27 @@ fn silence_and_noise_emit_no_activity() {
         !messages.iter().any(|m| matches!(m, Message::Activity { .. } | Message::Segment { .. } | Message::Error { .. })),
         "{messages:?}"
     );
+}
+
+/// With `--audio-dir`, each phrase is kept under the start time of its segment.
+#[test]
+fn saved_audio_matches_its_segments() {
+    let dir = TempDir::new("audio");
+    let inputs = two_sources(&dir);
+    let audio = dir.path("audio").display().to_string();
+    let mut run = Run::start(&dir, &["--engine", "null", "--vad", "energy", "--input-wav", &inputs, "--audio-dir", &audio]);
+    let messages = run.collect_to_exit();
+    let mut expected: Vec<String> = messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::Segment { source, started_at_ms, .. } => Some(format!("{started_at_ms}-{}.wav", source.as_str())),
+            _ => None,
+        })
+        .collect();
+    let mut written = Vec::new();
+    files_under(&dir.path("audio"), &mut written);
+    expected.sort();
+    written.sort();
+    assert_eq!(written.len(), 4);
+    assert_eq!(written, expected);
 }

@@ -2,13 +2,13 @@
 
 The capture sidecar of TimeTracker: it hears the microphone ("me") and the computer's sound output ("them") as two separate
 sources, finds phrases with Silero VAD, turns them into text with a local model, and writes the text as JSON lines on stdout
-(contract: `capture-proto/`). No audio is written to disk, and nothing is sent over the network.
+(contract: `capture-proto/`). No audio is written to disk unless `--audio-dir` is given, and nothing is sent over the network.
 
 ```
 cargo test -p tt-hear
 cargo build -p tt-hear --release
 tt-hear --list-devices
-tt-hear --model-dir <dir> --engine parakeet --model-id parakeet-tdt-0.6b-v3-int8
+tt-hear --model-dir <dir> --engine parakeet --model-id parakeet-ultra-int8
 tt-hear --engine null                # hears, but writes "[speech N ms]" instead of text
 ```
 

@@ -5,7 +5,9 @@ use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use tt_capture_proto::{decode, DecodeError, Message, STOP_LINE};
@@ -21,7 +23,12 @@ pub struct SidecarSpec {
     pub args: Vec<String>,
     pub ready_timeout: Duration,
     pub backoff: Vec<Duration>,
+    /// How long a stopped sidecar may take to transcribe what it has heard.
+    pub drain_grace: Duration,
+    /// How long it gets instead when the app cannot wait (`hurry`).
     pub stop_grace: Duration,
+    /// Set when the app is quitting.
+    pub hurry: Arc<AtomicBool>,
 }
 
 impl SidecarSpec {
@@ -31,7 +38,9 @@ impl SidecarSpec {
             args,
             ready_timeout: Duration::from_secs(60),
             backoff: [1, 2, 4].map(Duration::from_secs).to_vec(),
+            drain_grace: Duration::from_secs(30),
             stop_grace: Duration::from_millis(1800),
+            hurry: Arc::default(),
         }
     }
 }
@@ -91,8 +100,8 @@ pub struct Handle {
 }
 
 impl Handle {
-    /// Asks the sidecar to stop and waits until it is gone (at most `stop_grace`, then it is killed). Must not be called
-    /// from the event callback.
+    /// Asks the sidecar to stop and waits until it is gone (at most `drain_grace`, or `stop_grace` once `hurry` is set,
+    /// then it is killed). Must not be called from the event callback.
     pub fn stop(mut self) {
         self.finish();
     }
@@ -221,13 +230,21 @@ fn attempt(spec: &SidecarSpec, stop: &Receiver<()>, on_event: &impl Fn(Event), m
     let mut ready: Option<Instant> = None;
     let mut heard = false;
     let mut deadline: Option<Instant> = None; // set once a stop was asked for
+    let mut hurried = false;
+    // Held open after the stop line: closing it tells the sidecar to give up on what it still has to transcribe.
+    let mut stdin = child.stdin.take();
     loop {
         if deadline.is_none() && !matches!(stop.try_recv(), Err(TryRecvError::Empty)) {
-            deadline = Some(Instant::now() + spec.stop_grace);
-            if let Some(mut stdin) = child.stdin.take() {
+            deadline = Some(Instant::now() + spec.drain_grace);
+            if let Some(stdin) = &mut stdin {
                 // A sidecar that already exited, or that does not read, is dealt with by the deadline.
                 let _ = stdin.write_all(STOP_LINE.as_bytes());
             }
+        }
+        if !hurried && deadline.is_some() && spec.hurry.load(Ordering::SeqCst) {
+            hurried = true;
+            stdin = None;
+            deadline = deadline.map(|at| at.min(Instant::now() + spec.stop_grace));
         }
         match deadline {
             Some(at) if Instant::now() >= at => {
@@ -297,7 +314,7 @@ fn attempt(spec: &SidecarSpec, stop: &Receiver<()>, on_event: &impl Fn(Event), m
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::AtomicU32;
     use tt_capture_proto::{encode, Source};
 
     /// `fake_hear` is a backend example, built by `cargo test` next to the test binary's directory.
@@ -387,9 +404,22 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn quitting_cuts_the_drain_short() {
+        let spec = fake_spec(&format!("#ignore-stop\n{}#sleep 30000\n", ready()));
+        let spec = SidecarSpec { drain_grace: Duration::from_secs(20), stop_grace: Duration::from_millis(300), ..spec };
+        let hurry = Arc::clone(&spec.hurry);
+        let (handle, rx) = collect(spec);
+        while !matches!(rx.recv_timeout(Duration::from_secs(30)).unwrap(), Event::Message(Message::Ready { .. })) {}
+        let asked = Instant::now();
+        hurry.store(true, Ordering::SeqCst);
+        handle.stop();
+        assert!(asked.elapsed() < Duration::from_secs(2), "{:?}", asked.elapsed());
+    }
+
+    #[test]
     fn stop_kills_hung_sidecar_within_grace() {
         let spec = fake_spec(&format!("#ignore-stop\n{}#sleep 30000\n", ready()));
-        let spec = SidecarSpec { stop_grace: Duration::from_millis(300), ..spec };
+        let spec = SidecarSpec { drain_grace: Duration::from_millis(300), ..spec };
         let (handle, rx) = collect(spec);
         while !matches!(rx.recv_timeout(Duration::from_secs(30)).unwrap(), Event::Message(Message::Ready { .. })) {}
         let asked = Instant::now();

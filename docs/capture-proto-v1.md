@@ -6,7 +6,7 @@ The contract between the app and the speech process `tt-hear`. Source of truth: 
 
 - One JSON object per line, UTF-8, each with `"v": 1` and `"type"`.
 - `tt-hear` writes messages to **stdout**; stderr is free-form logging.
-- The host writes only `{"v":1,"type":"stop"}` to **stdin**. EOF on stdin means the same.
+- The host writes only `{"v":1,"type":"stop"}` to **stdin**, and keeps it open: the sidecar closes the devices, transcribes what it has already heard and exits. EOF on stdin means the host has given up: what is still waiting is abandoned.
 - The host rejects any other version and does not retry. Lines it cannot parse are counted and skipped.
 
 ## Messages (sidecar → host)
@@ -21,7 +21,7 @@ The contract between the app and the speech process `tt-hear`. Source of truth: 
 | `error` | `code`, `message`, `fatal` | A problem; `fatal` ones end the process and are not retried |
 
 ```json
-{"v":1,"type":"ready","engine":"parakeet","model_id":"parakeet-tdt-0.6b-v3-int8"}
+{"v":1,"type":"ready","engine":"parakeet","model_id":"parakeet-ultra-int8"}
 {"v":1,"type":"segment","kind":"speech","seq":0,"source":"mic","started_at_ms":1796565821120,"ended_at_ms":1796565823900,"text":"Hello","lang":"en"}
 {"v":1,"type":"activity","source":"system","at_ms":1796565824000}
 ```
@@ -33,7 +33,7 @@ The contract between the app and the speech process `tt-hear`. Source of truth: 
 | `state` | `starting`, `loading_model`, `listening`, `reopening`, `stopping` |
 | `mic` / `system` | `null` or `{name, state, silent}`; `state`: `open`, `reopening`, `unavailable` |
 | `lang` | a language code, or `und` |
-| Error codes | `model_missing`, `model_load` (fatal); `device_unavailable`, `engine` (not fatal); `internal` |
+| Error codes | `model_missing`, `model_load` (fatal); `device_unavailable`, `engine`, `audio_write` (not fatal; `audio_write` is reported once); `internal` |
 
 Times are Unix epoch milliseconds. `seq` counts segments within one process.
 
@@ -41,8 +41,8 @@ Times are Unix epoch milliseconds. `seq` counts segments within one process.
 
 ```
 tt-hear --model-dir <dir> [--engine parakeet|moonshine|sensevoice|null] [--model-id ID] [--lang auto|xx]
-        [--vad silero|energy] [--vad-model <file>] [--pause-ms 800] [--max-segment-ms 12000] [--min-speech-ms 400]
-        [--threads N] [--parent-pid PID] [--mic-device ID] [--system-device ID]
+        [--vad silero|energy] [--vad-model <file>] [--pause-ms 2000] [--max-segment-ms 30000] [--min-speech-ms 400]
+        [--audio-dir <dir>] [--threads N] [--parent-pid PID] [--mic-device ID] [--system-device ID]
         [--input-wav mic=a.wav,system=b.wav [--realtime]]
 tt-hear --list-devices
 ```
@@ -51,6 +51,7 @@ tt-hear --list-devices
 |---|---|
 | `--threads` | Default: half the cores |
 | `--engine null` | No model; emits `[speech N ms]` |
+| `--audio-dir` | Writes `<started_at_ms>-<source>.wav` for each segment, just before sending it; a phrase without a segment leaves no file |
 | `--input-wav` | Replays files instead of devices, then exits |
 | `--dump-dir` | Debug builds only; release builds reject it |
 
@@ -66,8 +67,9 @@ tt-hear --list-devices
 |---|---|
 | Time to `ready` | 60 s |
 | Restart after a crash | after 1, 2, 4 s, then gives up |
-| Stop | stop line, stdin closed, killed after 1.8 s |
-| Self-exit | on stop, stdin EOF, parent exit or closed stdout; hard exit 1.5 s later |
+| Stop (pause, disable, restart) | stop line, stdin stays open; killed if still running after 30 s |
+| Quit while the app is shutting down | stdin closed too; killed after 1.8 s |
+| Self-exit | after a stop, once the backlog is transcribed; on stdin EOF, parent exit or closed stdout (host lost) at once, with a hard exit 1.5 s later |
 
 ## Compatibility
 

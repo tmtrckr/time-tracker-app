@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>When you turn on transcription, TimeTracker turns what you say into text on this computer. Audio is not saved.</string>
+  <string>When you turn on transcription, TimeTracker turns what you say into text on this computer. Audio is saved only if you turn on Save Audio.</string>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>When you turn on transcription, TimeTracker turns what your computer plays into text on this computer. Audio is not saved.</string>
+  <string>When you turn on transcription, TimeTracker turns what your computer plays into text on this computer. Audio is saved only if you turn on Save Audio.</string>
 </dict>
 </plist>

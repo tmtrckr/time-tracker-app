@@ -13,9 +13,10 @@ use tt_hear::segment::SegmenterConfig;
 use tt_hear::sys;
 use tt_hear::vad::{ensure_model, EnergyVad, SileroVad, Vad};
 
-const MAX_BACKLOG_MS: u64 = 30_000;
+/// Audio that may wait for transcription before the oldest is dropped. Held in memory only: about 38 MB when full.
+const MAX_BACKLOG_MS: u64 = 10 * 60_000;
 const STATUS_EVERY: Duration = Duration::from_secs(10);
-/// After a stop request the process leaves by this deadline whatever a thread is still doing (AC9: within 2 s).
+/// Once the host is gone the process leaves by this deadline whatever a thread is still doing (AC9: within 2 s).
 const HARD_EXIT: Duration = Duration::from_millis(1500);
 /// Energy VAD level for the tests' tones (their amplitude is 0.4).
 const ENERGY_RMS: f32 = 0.02;
@@ -32,47 +33,49 @@ fn write_line(m: &Message) -> std::io::Result<()> {
 
 // One writer owns stdout, so lines never interleave. It ends when every sender is gone. When stdout is gone the host is
 // gone: stop.
-fn spawn_writer(rx: Receiver<Message>, stop: Arc<Stop>) -> JoinHandle<()> {
+fn spawn_writer(rx: Receiver<Message>, stop: Arc<Stop>, abandon: Arc<Stop>) -> JoinHandle<()> {
     std::thread::spawn(move || {
         for m in rx {
             if write_line(&m).is_err() {
                 stop.request("stdout closed");
+                abandon.request("stdout closed");
             }
         }
     })
 }
 
-fn watch_stdin(stop: Arc<Stop>) {
+// A stop line ends listening; what was already heard is still transcribed for as long as the host keeps stdin open.
+// The host going away (`abandon`) leaves no one to tell, so that ends the process.
+fn watch_stdin(stop: Arc<Stop>, abandon: Arc<Stop>) {
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             match line {
-                Ok(l) if is_stop(&l) => {
-                    stop.request("stop");
-                    return;
-                }
+                Ok(l) if is_stop(&l) => stop.request("stop"),
                 Ok(_) => {}
                 Err(_) => break,
             }
         }
         stop.request("stdin closed"); // the host is gone, however it died
+        abandon.request("stdin closed");
     });
 }
 
-fn watch_parent(pid: u32, stop: Arc<Stop>) {
+fn watch_parent(pid: u32, stop: Arc<Stop>, abandon: Arc<Stop>) {
     std::thread::spawn(move || {
         let watch = sys::ParentWatch::new(pid);
-        while !stop.wait(Duration::from_secs(1)) {
+        while !abandon.wait(Duration::from_secs(1)) {
             if watch.gone() {
                 stop.request("parent exited");
+                abandon.request("parent exited");
             }
         }
     });
 }
 
-// Whatever ends the process after a stop, it ends.
-fn watch_deadline(stop: Arc<Stop>) {
+// Whatever the threads are doing, the process does not outlive its host.
+fn watch_deadline(abandon: Arc<Stop>) {
     std::thread::spawn(move || {
-        while !stop.wait(Duration::from_secs(3600)) {}
+        while !abandon.wait(Duration::from_secs(3600)) {}
         std::thread::sleep(HARD_EXIT);
         std::process::exit(0);
     });
@@ -161,11 +164,13 @@ fn listen(args: &Args, out: &Sender<Message>, stop: &Arc<Stop>) -> i32 {
     eprintln!("tt-hear: model loaded and warmed up in {} ms", load_start.elapsed().as_millis());
 
     let segmenter = SegmenterConfig { pause_ms: args.pause_ms, max_ms: args.max_segment_ms, min_speech_ms: args.min_speech_ms };
-    #[allow(unused_mut)]
     let mut hub = Hub::new(out.clone(), stop.clone(), segmenter, MAX_BACKLOG_MS);
-    #[cfg(debug_assertions)]
     if let Some(hub) = Arc::get_mut(&mut hub) {
-        hub.dump_dir = args.dump_dir.clone();
+        hub.audio_dir = args.audio_dir.clone();
+        #[cfg(debug_assertions)]
+        {
+            hub.dump_dir = args.dump_dir.clone();
+        }
     }
     let _ = out.send(Message::Ready { engine: args.engine.as_str().into(), model_id: args.model_id.clone() });
 
@@ -202,7 +207,7 @@ fn listen(args: &Args, out: &Sender<Message>, stop: &Arc<Stop>) -> i32 {
     for t in sources.feeders.into_iter().chain(sources.dsps) {
         let _ = t.join();
     }
-    // Transcribe what is waiting; after a stop the deadline bounds this.
+    // Transcribe what is waiting; the host bounds how long it waits for this.
     hub.close();
     let _ = worker.join();
     0
@@ -246,11 +251,12 @@ fn run() -> i32 {
 
     let (out_tx, out_rx) = mpsc::channel::<Message>();
     let stop = Stop::new();
-    let writer = spawn_writer(out_rx, stop.clone());
-    watch_stdin(stop.clone());
-    watch_deadline(stop.clone());
+    let abandon = Stop::new();
+    let writer = spawn_writer(out_rx, stop.clone(), abandon.clone());
+    watch_stdin(stop.clone(), abandon.clone());
+    watch_deadline(abandon.clone());
     if let Some(pid) = args.parent_pid {
-        watch_parent(pid, stop.clone());
+        watch_parent(pid, stop.clone(), abandon);
     }
     let code = listen(&args, &out_tx, &stop);
     // Every thread that held the hub has been joined, so this was the last sender: let the writer finish what is queued.

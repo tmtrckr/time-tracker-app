@@ -14,7 +14,7 @@ The tray shows a *Listening* state while it runs.
 
 | Data | Stored | Where |
 |---|---|---|
-| Audio | Never (release builds cannot write it) | — |
+| Audio | Only if you turn on **Save Audio** (off by default): one unencrypted WAV per transcribed phrase | `audio` in the data directory; kept and deleted with its transcript line |
 | Transcript text, times, source, language | Yes | `data.db` |
 | Model id and device names per session | Yes | `data.db` |
 | Agent access log (tool, argument summary without free text, size, outcome, time) | Yes, newest 5000 | `data.db` |
@@ -42,6 +42,8 @@ What an agent does with data it reads is outside TimeTracker: a cloud-based assi
 - One session: **Delete** on it in the **Transcripts** view. This removes the whole session, including lines from another day.
 - Everything: **Delete All** in the Transcripts view, or **Delete All Transcripts** in Settings → Transcription.
 - Automatically: transcripts older than the retention period (default **30 days**, 0 = forever) are purged at startup, once a day, and when you change **Keep Transcripts (days)**. Shortening it asks you to confirm first.
+- Saved audio goes with its transcript: all three ways above delete the recordings of the lines they remove. Audio that yields no text (noise, a recognition error, audio dropped from a full queue) is not saved.
+- **Delete All**, and **Delete** on the session being recorded, also discard what was heard before that moment and is still waiting to be transcribed.
 - Deletion is permanent, and the database overwrites deleted content (`secure_delete`). Copies you or a backup tool made earlier are not affected.
 - Deleting transcripts does not delete the agent access log.
 

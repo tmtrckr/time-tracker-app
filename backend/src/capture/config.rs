@@ -13,12 +13,13 @@ const LANGUAGE: &str = "capture_language";
 const MIC_DEVICE: &str = "capture_mic_device";
 const SYSTEM_DEVICE: &str = "capture_system_device";
 const SPEECH_IS_ACTIVITY: &str = "capture_speech_is_activity";
+const SAVE_AUDIO: &str = "capture_save_audio";
 pub(super) const CUSTOM_MODELS: &str = "capture_custom_models";
 const MCP_ENABLED: &str = "mcp_enabled";
 const MCP_TRANSCRIPTS: &str = "mcp_transcripts";
 const MCP_WRITE: &str = "mcp_write";
 
-pub const DEFAULT_MODEL: &str = "parakeet-tdt-0.6b-v3-int8";
+pub const DEFAULT_MODEL: &str = "parakeet-ultra-int8";
 /// Transcripts hold other people's speech: they do not stay for ever unless the user says so.
 pub const DEFAULT_RETENTION_DAYS: u32 = 30;
 
@@ -34,6 +35,8 @@ pub struct CaptureConfig {
     pub mic_device: String,
     pub system_device: String,
     pub speech_is_activity: bool,
+    /// Keep the audio of each phrase on disk, for as long as its transcript.
+    pub save_audio: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +77,7 @@ pub fn load_capture(db: &Database) -> Result<CaptureConfig, String> {
         mic_device: text(db, MIC_DEVICE, "")?,
         system_device: text(db, SYSTEM_DEVICE, "")?,
         speech_is_activity: flag(db, SPEECH_IS_ACTIVITY, true)?,
+        save_audio: flag(db, SAVE_AUDIO, false)?,
     })
 }
 
@@ -86,6 +90,7 @@ pub fn save_capture(db: &Database, config: &CaptureConfig) -> Result<(), String>
         (MIC_DEVICE, config.mic_device.clone()),
         (SYSTEM_DEVICE, config.system_device.clone()),
         (SPEECH_IS_ACTIVITY, config.speech_is_activity.to_string()),
+        (SAVE_AUDIO, config.save_audio.to_string()),
     ];
     db.set_settings(&rows.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).map_err(|e| e.to_string())
 }
@@ -172,6 +177,7 @@ mod tests {
             mic_device: "wasapi:a".into(),
             system_device: "wasapi:b".into(),
             speech_is_activity: false,
+            save_audio: true,
         };
         save_capture(&db, &config).unwrap();
         assert_eq!(load_capture(&db).unwrap(), config);
