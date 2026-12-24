@@ -7,10 +7,5 @@
   --shadow-inner: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
   /* CustomToast.tsx:25 */
   --shadow-toast: 0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
-  /* index.css .card hover */
-  --shadow-card-hover: 0 4px 6px -1px rgb(229 231 235 / 0.5), 0 2px 4px -2px rgb(229 231 235 / 0.5);
   --focus-ring: 0 0 0 2px var(--surface-card), 0 0 0 4px var(--primary-500);
-}
-.dark {
-  --shadow-card-hover: 0 4px 6px -1px rgb(17 24 39 / 0.5), 0 2px 4px -2px rgb(17 24 39 / 0.5);
 }

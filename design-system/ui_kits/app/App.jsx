@@ -2,6 +2,7 @@ import React from 'react';
 import { Shell } from './Shell.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { History } from './History.jsx';
+import { Transcripts } from './Transcripts.jsx';
 import { Reports } from './Reports.jsx';
 import { Settings } from './Settings.jsx';
 import { Marketplace } from './Marketplace.jsx';
@@ -27,8 +28,9 @@ export function App() {
         paused={paused} onPause={() => { setPaused(!paused); setThinking(false); setToast(`Tracking ${paused ? 'resumed' : 'paused'}`); }}>
         {view === 'dashboard' && <Dashboard />}
         {view === 'history' && <History />}
+        {view === 'transcripts' && <Transcripts />}
         {view === 'reports' && <Reports />}
-        {view === 'settings' && <Settings dark={dark} onDark={setDark} market={market} onMarket={setMarket} onIdle={() => setModal('idle')} />}
+        {view === 'settings' && <Settings initialTab={q.get('tab')} dark={dark} onDark={setDark} market={market} onMarket={setMarket} onIdle={() => setModal('idle')} />}
         {view === 'marketplace' && <Marketplace />}
       </Shell>
       {modal === 'add' && <AddEntry onClose={() => { close(); setToast('Manual entry added'); }} />}

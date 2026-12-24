@@ -4,4 +4,4 @@ The surface every content block sits on (source: `Common/Card.tsx`).
 <Card padding="md">…</Card>
 ```
 
-Padding 0/16/24/32px. Settings cards in the app drop the border (`shadow-sm` only).
+Padding 0/16/24/32px. Flat: 1px `--border-card`, 12px radius, no shadow, no hover. Settings, Dashboard, Reports, Marketplace and Transcripts all use it. A clickable card (History row) changes only its border to `--border-field` on hover, 150ms.

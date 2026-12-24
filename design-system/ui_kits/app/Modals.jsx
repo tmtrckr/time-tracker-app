@@ -19,7 +19,7 @@ const PINNED = [['Communication', '#2196F3', '💬'], ['Meetings', '#9C27B0', '�
 export function AddEntry({ onClose }) {
   const [c, setC] = React.useState('Meetings');
   return (
-    <Modal title="Add Entry" onClose={onClose}>
+    <Modal title="Add Entry" onClose={onClose} animation="slide-up">
       <Pick items={PINNED} value={c} onChange={setC} />
       <div style={{ display: 'grid', gap: 20 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}><Input label="Start Time" type="datetime-local" defaultValue="2026-12-24T10:00" /><Input label="End Time" type="datetime-local" defaultValue="2026-12-24T10:15" /></div>
@@ -34,8 +34,12 @@ export function AddEntry({ onClose }) {
 export function IdlePrompt({ onClose }) {
   const [c, setC] = React.useState(null);
   return (
-    <Modal title="👋 You're back!">
-      <p style={{ color: 'var(--text-muted)', margin: '-16px 0 24px' }}>Away for: <b style={{ color: 'var(--accent-text)', fontWeight: 500 }}>0h 12m 4s</b></p>
+    <Modal animation="scale-in">
+      <div style={{ textAlign: 'center', marginBottom: 24 }}>
+        <Icon name="Hand" size={40} style={{ display: 'block', margin: '0 auto 8px', color: 'var(--accent-text)' }} />
+        <h2 className="tt-modal__title">You're back!</h2>
+        <p style={{ color: 'var(--text-muted)', marginTop: 4 }}>Away for: <b title="0h 12m 4s" style={{ color: 'var(--accent-text)', fontWeight: 500 }}>12m</b></p>
+      </div>
       <Pick column items={PINNED} value={c} onChange={setC} />
       {c && <div style={{ marginBottom: 24 }}><Input label="Comment (optional)" placeholder="What were you thinking about, who did you call..." /></div>}
       <div style={{ display: 'flex', gap: 12 }}><Button variant="secondary" style={{ flex: 1 }} onClick={onClose}>Skip</Button><Button style={{ flex: 1 }} disabled={!c} onClick={onClose}>Save</Button></div>

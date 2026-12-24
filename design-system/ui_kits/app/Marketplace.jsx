@@ -18,7 +18,7 @@ export function Marketplace() {
         </div>
         <Tabs value={tab} onChange={setTab} tabs={[{ value: 'discover', label: 'Discover' }, { value: 'installed', label: 'Installed (0)' }]} />
       </div>
-      {tab === 'installed' ? <EmptyState visual={<Icon name="Package" size={48} />}>No plugins installed</EmptyState> : (
+      {tab === 'installed' ? <EmptyState icon="Package">No plugins installed</EmptyState> : (
         <div style={{ padding: 24, display: 'grid', gap: 24 }}>
           <Input placeholder="Search plugins..." />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24 }}>

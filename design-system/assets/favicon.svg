@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <circle cx="50" cy="50" r="45" fill="#3b82f6" />
-  <circle cx="50" cy="50" r="38" fill="white" />
-  <circle cx="50" cy="50" r="4" fill="#1e3a8a" />
-  <line x1="50" y1="50" x2="50" y2="25" stroke="#1e3a8a" stroke-width="3" stroke-linecap="round" />
-  <line x1="50" y1="50" x2="68" y2="50" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" />
-  <g fill="#e5e7eb">
-    <circle cx="50" cy="15" r="2" />
-    <circle cx="85" cy="50" r="2" />
-    <circle cx="50" cy="85" r="2" />
-    <circle cx="15" cy="50" r="2" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>TimeTracker: your day as a ring</title>
+  <rect width="512" height="512" rx="112" fill="#2563eb"/>
+  <g fill="none" stroke-width="72">
+  <path d="M 266.3 108.4 A 148 148 0 0 1 351.1 369.4" stroke="#fff"/>
+  <path d="M 325.5 386.7 A 148 148 0 0 1 173.2 378.7" stroke="#93c5fd"/>
+  <path d="M 149.5 358.8 A 148 148 0 0 1 108.1 261.2" stroke="#fbbf24"/>
+  <path d="M 110.2 230.3 A 148 148 0 0 1 235.4 109.4" stroke="#fff" opacity=".25"/>
   </g>
+  <path d="M 256 256 L 164.1 259.2" stroke="#fff" stroke-width="34" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="38" fill="#fff"/>
 </svg>

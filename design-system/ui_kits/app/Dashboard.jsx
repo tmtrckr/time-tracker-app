@@ -16,8 +16,8 @@ export function Dashboard() {
     <div style={{ display: 'grid', gap: 32 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--grid-gap)' }}>
         <Card><div style={{ display: 'grid', gap: 16 }}>
-          <StatTile icon="Clock" label="Total Time" value="6h 9m 8s" />
-          <StatTile icon="TrendingUp" tone="green" label="Productive" value="3h 57m 51s" />
+          <StatTile icon="Clock" label="Total Time" value="6h 9m" title="6h 9m 8s" />
+          <StatTile icon="TrendingUp" tone="green" label="Productive" value="3h 57m" title="3h 57m 51s" />
           <StatTile icon="Target" tone="yellow" label="Productivity" value="64%" />
         </div></Card>
         <Card padding="sm">
@@ -39,7 +39,7 @@ export function Dashboard() {
         <Card>
           <SectionHeader icon="ChartColumn" title="Top Applications" tone="blue" />
           <div style={{ display: 'grid', gap: 20 }}>
-            {APPS.map(([name, c, value, percent, fill], i) => <ProgressRow key={name} rank={i + 1} name={name} badge={<Badge pill color={CATS[c][1]}>{CATS[c][2]} {CATS[c][0]}</Badge>} value={value} percent={percent} fill={fill} color={CATS[c][1]} />)}
+            {APPS.map(([name, c, value, title, percent, fill], i) => <ProgressRow key={name} rank={i + 1} name={name} badge={<Badge pill color={CATS[c][1]}>{CATS[c][2]} {CATS[c][0]}</Badge>} value={value} title={title} percent={percent} fill={fill} color={CATS[c][1]} />)}
           </div>
         </Card>
       </div>

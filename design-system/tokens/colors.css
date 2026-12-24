@@ -49,6 +49,8 @@
   --chart-productive: var(--green-500);
   --chart-total: var(--indigo-500);
   --chart-domain: var(--primary-500);
+  --tooltip-bg: var(--white);
+  --tooltip-border: var(--gray-200);
   --overlay: rgb(0 0 0 / 0.5);
 }
 
@@ -73,4 +75,6 @@
   --nav-active-text: var(--primary-300);
   --toggle-off: var(--gray-600);
   --track: rgb(55 65 81 / 0.5);
+  --tooltip-bg: var(--gray-800);
+  --tooltip-border: var(--gray-700);
 }

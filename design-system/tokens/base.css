@@ -15,3 +15,11 @@ button, input, select, textarea { font: inherit; letter-spacing: inherit; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--gray-100); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gray-400); }
+.dark ::-webkit-scrollbar-track { background: transparent; }
+.dark ::-webkit-scrollbar-thumb { background: var(--gray-600); }
+.dark ::-webkit-scrollbar-thumb:hover { background: var(--gray-500); }
+/* Native date pickers, select popups and spinners follow the theme */
+.dark input, .dark select, .dark textarea { color-scheme: dark; }
+/* One keyboard focus ring for everything clickable (frontend/index.css) */
+button:focus-visible, a[href]:focus-visible, summary:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); }

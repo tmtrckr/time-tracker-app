@@ -3,7 +3,7 @@ import { NavItem } from '../../components/navigation/NavItem.jsx';
 import { Button } from '../../components/core/Button.jsx';
 import { Icon } from '../../components/core/Icon.jsx';
 
-const NAV = [['dashboard', 'Dashboard', 'LayoutDashboard'], ['history', 'History', 'History'], ['reports', 'Reports', 'FileText'], ['marketplace', 'Marketplace', 'Package'], ['settings', 'Settings', 'Settings']];
+const NAV = [['dashboard', 'Dashboard', 'LayoutDashboard'], ['history', 'History', 'History'], ['transcripts', 'Transcripts', 'ScrollText'], ['reports', 'Reports', 'FileText'], ['marketplace', 'Marketplace', 'Package'], ['settings', 'Settings', 'Settings']];
 const bar = { height: 'var(--header-height)', flexShrink: 0, background: 'var(--surface-card)', borderBottom: '1px solid var(--border-card)', display: 'flex', alignItems: 'center' };
 
 export function Shell({ view, onView, market, thinking, onThinking, paused, onPause, onAdd, children }) {
@@ -12,12 +12,12 @@ export function Shell({ view, onView, market, thinking, onThinking, paused, onPa
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <aside style={{ width: 'var(--sidebar-width)', flexShrink: 0, background: 'var(--surface-card)', borderRight: '1px solid var(--border-card)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ ...bar, padding: '0 24px', gap: 12 }}>
-          <div className="tt-section__tile tt-tone-primary"><Icon name="Timer" size={24} /></div>
+          <img src="../../assets/favicon.svg" alt="" width="40" height="40" />
           <span style={{ fontSize: 'var(--text-xl)', fontWeight: 700, letterSpacing: 'var(--tracking-tight)' }}>TimeTracker</span>
         </div>
-        <div style={{ margin: '16px 16px 0', padding: 20, borderRadius: 'var(--radius-xl)', background: 'var(--accent-soft)', border: '1px solid var(--border-card)', boxShadow: 'var(--shadow-sm)' }}>
+        <div className="kit-today" style={{ margin: '16px 16px 0', padding: 20, borderRadius: 'var(--radius-xl)', boxShadow: 'var(--shadow-sm)' }}>
           <p className="tt-stat__label" style={{ color: 'var(--accent-text)', letterSpacing: 'var(--tracking-wide)', marginBottom: 8 }}>Today</p>
-          <p style={{ fontSize: 'var(--text-3xl)', lineHeight: 'var(--leading-3xl)', fontWeight: 700, marginBottom: 12 }}>6h 9m 18s</p>
+          <p style={{ fontSize: 'var(--text-3xl)', lineHeight: 'var(--leading-3xl)', fontWeight: 700, marginBottom: 12, fontVariantNumeric: 'tabular-nums' }} title="6h 9m 18s">6h 9m</p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--accent-text)' }}>
             <span style={{ width: 10, height: 10, borderRadius: 99, background: state[1] }} />{state[0]}
           </div>

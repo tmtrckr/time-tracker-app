@@ -14,8 +14,8 @@ DS.mount('#root', { Badge: './Badge.jsx', StatTile: './StatTile.jsx', ProgressRo
 <div>
 
 <div className="row"><Badge color="#4CAF50">Work</Badge><Badge color="#2196F3" pill>💬 Communication</Badge><Badge tone="warning">Idle</Badge><Badge tone="info">Active</Badge><Badge tone="success">Installed</Badge><Badge tone="error">Error</Badge><Badge>tauri</Badge></div>
-<div className="cols"><div style={{display:'grid',gap:16}}><StatTile icon="Clock" label="Total Time" value="6h 9m 8s" /><StatTile icon="TrendingUp" tone="green" label="Productive" value="3h 57m 51s" /><StatTile icon="Target" tone="yellow" label="Productivity" value="64%" /></div>
-<div style={{display:'grid',gap:20,alignContent:'start'}}><ProgressRow rank={1} name="Code.exe" badge={<Badge color="#4CAF50" pill>💼 Work</Badge>} value="2h 4m 0s" percent="33.6%" fill={100} color="#4CAF50" /><ProgressRow rank={2} name="github.com" value="0h 48m 12s" percent="13.0%" fill={39} /></div></div>
+<div className="cols"><div style={{display:'grid',gap:16}}><StatTile icon="Clock" label="Total Time" value="6h 9m" /><StatTile icon="TrendingUp" tone="green" label="Productive" value="3h 57m" /><StatTile icon="Target" tone="yellow" label="Productivity" value="64%" /></div>
+<div style={{display:'grid',gap:20,alignContent:'start'}}><ProgressRow rank={1} name="Code.exe" badge={<Badge color="#4CAF50" pill>💼 Work</Badge>} value="2h 4m" percent="33.6%" fill={100} color="#4CAF50" /><ProgressRow rank={2} name="github.com" value="48m" percent="13.0%" fill={39} /></div></div>
 </div>
 ));
 </script>

@@ -1,6 +1,6 @@
 /* Button: Common/Button.tsx */
 .tt-btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-1); border:1px solid transparent; border-radius:var(--radius-lg); font-weight:var(--weight-medium); cursor:pointer; white-space:nowrap; transition:all var(--duration-base) var(--ease-default); }
-.tt-btn:focus-visible { outline:none; box-shadow:var(--focus-ring); }
+.tt-btn:focus { outline:none; }
 .tt-btn:disabled { opacity:.5; cursor:not-allowed; }
 .tt-btn--sm { padding:6px 12px; font-size:var(--text-sm); line-height:var(--leading-sm); }
 .tt-btn--md { padding:8px 16px; font-size:var(--text-sm); line-height:var(--leading-sm); }
@@ -22,10 +22,14 @@
 .tt-btn--thinking:hover { background:var(--color-thinking-hover); }
 .tt-btn--paused { background:var(--orange-500); color:var(--white); box-shadow:var(--shadow-md); }
 .tt-btn--paused:hover { background:var(--orange-600); }
+/* Button.tsx focus ring: 2px white offset (both themes) + 2px in the variant's color */
+.tt-btn--primary:focus { box-shadow:0 0 0 2px var(--white), 0 0 0 4px var(--primary-500); }
+.tt-btn--secondary:focus, .tt-btn--ghost:focus { box-shadow:0 0 0 2px var(--white), 0 0 0 4px var(--gray-500); }
+.tt-btn--danger:focus { box-shadow:0 0 0 2px var(--white), 0 0 0 4px var(--red-500); }
+.tt-btn--success:focus { box-shadow:0 0 0 2px var(--white), 0 0 0 4px var(--green-500); }
 
-/* Card: Common/Card.tsx */
-.tt-card { background:var(--surface-card); border:1px solid var(--border-card); border-radius:var(--radius-xl); box-shadow:var(--shadow-sm); transition:all var(--duration-base) var(--ease-default); color:var(--text-strong); }
-.tt-card:hover { box-shadow:var(--shadow-card-hover); }
+/* Card: Common/Card.tsx. The one flat surface: no shadow, no hover */
+.tt-card { background:var(--surface-card); border:1px solid var(--border-card); border-radius:var(--radius-xl); color:var(--text-strong); }
 .tt-card--sm { padding:16px; } .tt-card--md { padding:24px; } .tt-card--lg { padding:32px; }
 
 /* SectionHeader: Dashboard/TopApps.tsx:15-22 */
@@ -64,8 +68,11 @@
 .tt-field__help { font-size:var(--text-sm); line-height:var(--leading-sm); color:var(--text-muted); margin-top:4px; }
 
 /* SegmentedControl: Reports.tsx period switch */
-.tt-seg { display:inline-flex; border:1px solid var(--border-field); border-radius:var(--radius-lg); overflow:hidden; }
+.tt-seg { display:inline-flex; border:1px solid var(--border-field); border-radius:var(--radius-lg); }
 .tt-seg button { border:0; padding:8px 16px; font-size:var(--text-sm); line-height:var(--leading-sm); background:var(--surface-field); color:var(--text-body); cursor:pointer; }
+.tt-seg button:first-child { border-radius:7px 0 0 7px; }
+.tt-seg button:last-child { border-radius:0 7px 7px 0; }
+.tt-seg button:focus-visible { position:relative; }
 .tt-seg button[aria-pressed="true"] { background:var(--primary-600); color:var(--white); }
 
 /* Tabs: Marketplace.tsx */
@@ -81,6 +88,7 @@
 .tt-nav--sub { border-radius:var(--radius-lg); font-weight:var(--weight-medium); }
 .tt-nav--sub:hover { background:var(--surface-hover); }
 .tt-nav--sub[aria-current="page"] { background:var(--accent-soft); color:var(--nav-active-text); }
+.tt-nav:focus-visible { box-shadow:var(--focus-ring); }
 
 /* Badges */
 .tt-badge { display:inline-flex; align-items:center; gap:4px; font-size:var(--text-xs); line-height:var(--leading-xs); padding:2px 8px; border-radius:var(--radius-sm); white-space:nowrap; }
@@ -99,24 +107,25 @@
 .tt-stat { display:flex; align-items:center; gap:16px; }
 .tt-stat__tile { display:flex; padding:12px; border-radius:var(--radius-xl); box-shadow:var(--shadow-sm); }
 .tt-stat__label { font-size:var(--text-xs); line-height:var(--leading-xs); font-weight:var(--weight-semibold); text-transform:uppercase; letter-spacing:var(--tracking-wider); color:var(--text-subtle); margin-bottom:4px; }
-.tt-stat__value { font-size:var(--text-2xl); line-height:1.25; font-weight:var(--weight-bold); color:var(--text-strong); }
+.tt-stat__value { font-size:var(--text-2xl); line-height:1.25; font-weight:var(--weight-bold); color:var(--text-strong); font-variant-numeric:tabular-nums; }
 
 /* ProgressRow: TopApps.tsx:32-85 */
 .tt-prog__head { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
 .tt-prog__rank { width:24px; flex-shrink:0; font-size:var(--text-sm); font-weight:var(--weight-bold); color:var(--text-faint); }
 .tt-prog__name { font-weight:var(--weight-semibold); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tt-prog__value { margin-left:auto; font-size:var(--text-sm); font-weight:var(--weight-bold); white-space:nowrap; }
+.tt-prog__value { margin-left:auto; font-size:var(--text-sm); font-weight:var(--weight-bold); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .tt-prog__value small { font-size:var(--text-xs); font-weight:var(--weight-regular); color:var(--text-subtle); margin-left:8px; }
 .tt-prog__track { height:10px; border-radius:var(--radius-full); background:var(--track); overflow:hidden; }
 .tt-prog__fill { height:100%; border-radius:var(--radius-full); transition:width var(--duration-bar) var(--ease-out); }
 
-/* Modal: IdlePrompt.tsx, ManualEntryForm.tsx */
+/* Modal: Common/Modal.tsx, ManualEntryModal.tsx, IdlePrompt.tsx */
 .tt-modal { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; background:var(--overlay); backdrop-filter:blur(4px); }
 .tt-modal--inline { position:relative; inset:auto; padding:24px; border-radius:var(--radius-xl); }
-.tt-modal__panel { width:100%; max-width:512px; margin:0 16px; padding:24px; background:var(--surface-card); border-radius:var(--radius-2xl); box-shadow:var(--shadow-2xl); color:var(--text-strong); }
-.tt-modal__head { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
+.tt-modal__panel { width:100%; max-width:512px; max-height:90vh; overflow-y:auto; margin:0 16px; padding:24px; background:var(--surface-card); border-radius:var(--radius-2xl); box-shadow:var(--shadow-2xl); color:var(--text-strong); }
+.tt-modal__head { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:16px; }
 .tt-modal__title { font-size:var(--text-xl); line-height:var(--leading-xl); font-weight:var(--weight-semibold); }
-.tt-modal__close { display:flex; border:0; background:none; cursor:pointer; color:var(--text-faint); padding:4px; }
+.tt-modal__close { display:flex; border:0; border-radius:var(--radius-full); background:none; cursor:pointer; color:var(--text-faint); padding:4px; }
+.tt-modal__close:hover { background:var(--surface-hover); }
 
 /* Toast: CustomToast.tsx (always light) */
 .tt-toast { display:flex; align-items:center; gap:12px; min-width:300px; max-width:400px; padding:12px 16px; border-radius:var(--radius-xl); border:1px solid rgba(0,0,0,.05); box-shadow:var(--shadow-toast); color:var(--gray-900); font-size:var(--text-sm); font-weight:var(--weight-medium); }
@@ -128,9 +137,10 @@
 .tt-toast--info { border-left:4px solid var(--primary-500); background:linear-gradient(to right, var(--primary-50) 0%, var(--white) 4%); }
 .tt-toast--info .tt-toast__icon { background:var(--primary-500); }
 
-/* EmptyState: HistoryList.tsx, RulesSettings.tsx */
+/* EmptyState: Common/EmptyState.tsx */
 .tt-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
-.tt-empty__visual { display:flex; justify-content:center; margin-bottom:16px; color:var(--text-faint); font-size:var(--text-4xl); line-height:var(--leading-4xl); }
+.tt-empty__icon { display:block; margin:0 auto 16px; color:var(--text-faint); }
+.tt-empty__action { margin-top:16px; }
 
 /* Callout: Insights.tsx */
 .tt-callout { display:flex; align-items:flex-start; gap:10px; padding:12px; border-radius:var(--radius-lg); border:1px solid; }
@@ -143,6 +153,10 @@
 .dark .tt-callout--info { background:rgb(30 58 138 / .3); border-color:var(--primary-800); } .dark .tt-callout--info .tt-callout__icon { background:rgb(30 58 138 / .5); color:var(--primary-400); }
 .dark .tt-callout--success { background:rgb(20 83 45 / .3); border-color:var(--green-800); } .dark .tt-callout--success .tt-callout__icon { background:rgb(20 83 45 / .5); color:var(--green-400); }
 .dark .tt-callout--warning { background:rgb(113 63 18 / .3); border-color:var(--yellow-800); } .dark .tt-callout--warning .tt-callout__icon { background:rgb(113 63 18 / .5); color:var(--yellow-400); }
+/* Untitled callout: Settings/SettingsCard.tsx Warning */
+.tt-callout__body { flex:1; min-width:0; }
+.tt-callout--plain .tt-callout__body { align-self:center; }
+.tt-callout--plain .tt-callout__msg { font-size:var(--text-sm); line-height:var(--leading-sm); }
 
 /* Loading: LoadingSpinner.tsx, SkeletonLoader.tsx */
 .tt-spin { animation:tt-spin 1s linear infinite; color:var(--primary-600); display:block; }
