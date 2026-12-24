@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useStore, type View } from './store';
 import { useSettings } from './hooks/useSettings';
 import { useActivities } from './hooks/useActivities';
@@ -10,6 +11,7 @@ import Layout from './components/Layout/Layout';
 import Dashboard from './components/Dashboard/Dashboard';
 import History from './components/History/History';
 import { Reports } from './components/Reports';
+import Transcripts from './components/Transcripts/Transcripts';
 import Settings from './components/Settings/Settings';
 import { Marketplace } from './components/Marketplace';
 import IdlePrompt from './components/IdlePrompt/IdlePrompt';
@@ -25,6 +27,7 @@ function App() {
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ManualEntry | null>(null);
 
+  const queryClient = useQueryClient();
   const { isLoading: settingsLoading } = useSettings();
   const { refetch: refetchActivities } = useActivities();
   const { routes: pluginRoutes } = usePluginFrontend();
@@ -66,6 +69,7 @@ function App() {
     },
     onActivityUpdate: () => {
       refetchActivities();
+      queryClient.invalidateQueries({ queryKey: ['manualEntries'] });
     },
     onNavigate: (view) => {
       setCurrentView(view);
@@ -205,6 +209,8 @@ function App() {
           onEditEntry={(entry) => setEditingEntry(entry)} 
           onNavigateToSettings={() => setCurrentView('settings')}
         />;
+      case 'transcripts':
+        return <Transcripts />;
       case 'reports':
         return <Reports />;
       case 'settings':

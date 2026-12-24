@@ -9,7 +9,7 @@ This guide provides comprehensive tutorials and step-by-step instructions for de
 1. [Overview](#overview)
 2. [Architecture](#architecture)
 3. [Getting Started](#getting-started)
-4. [Plugin Structure](#plugin-structure)
+4. [Plugin Structure](#plugin-structure) (includes [Binary compatibility](#binary-compatibility) and [Local SDK override](#local-sdk-override))
 5. [Plugin Manifest](#plugin-manifest)
 6. [Implementing the Plugin Trait](#implementing-the-plugin-trait)
 7. [Plugin API](#plugin-api)
@@ -47,7 +47,7 @@ The Time Tracker plugin system allows developers to extend the application's fun
 2. **Installation**: Plugin archives are downloaded and extracted to the plugins directory
 3. **Loading**: Dynamic libraries are loaded at runtime
 4. **Initialization**: Plugins are initialized with access to the Plugin API
-5. **Registration**: Plugins register extensions and become active
+5. **Registration**: Plugin tables are created and the plugin becomes active (after install or enable too, without a restart)
 6. **Execution**: Plugins handle commands and process data
 7. **Shutdown**: Plugins clean up resources when disabled or uninstalled
 
@@ -78,7 +78,7 @@ Add the SDK to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-time-tracker-plugin-sdk = "0.2.8"
+time-tracker-plugin-sdk = "0.5.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 ```
@@ -99,7 +99,7 @@ Update `Cargo.toml` to build a dynamic library:
 crate-type = ["cdylib"]
 
 [dependencies]
-time-tracker-plugin-sdk = "0.2.8"
+time-tracker-plugin-sdk = "0.5.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 ```
@@ -157,21 +157,37 @@ impl Plugin for MyPlugin {
     }
 }
 
-// FFI exports for dynamic loading
-#[no_mangle]
-pub extern "C" fn _plugin_create() -> *mut dyn Plugin {
-    let plugin = MyPlugin::new();
-    Box::into_raw(Box::new(plugin))
-}
+// Exports the FFI entry points and the ABI fingerprint
+time_tracker_plugin_sdk::export_plugin!(MyPlugin::new());
+```
 
-#[no_mangle]
-pub extern "C" fn _plugin_destroy(plugin: *mut dyn Plugin) {
-    if !plugin.is_null() {
-        unsafe {
-            let _ = Box::from_raw(plugin);
-        }
-    }
-}
+## Binary compatibility
+
+The app loads plugins as native libraries and Rust has no stable ABI, so a plugin is loaded only if its ABI fingerprint equals the app's: SDK `ABI_VERSION`, exact `rustc` version and the layout of `serde_json::Value`. `export_plugin!` exports the fingerprint; a library without a matching one is rejected before any plugin code runs.
+
+- Use `export_plugin!`; do not hand-write the FFI functions.
+- Pin the compiler with a `rust-toolchain.toml` matching the app's (`channel = "1.100.1"`).
+- The SDK pins `serde_json` (with `preserve_order`) and `indexmap`; do not override them.
+- Plugins built with SDK older than 0.5.0 must be rebuilt.
+
+What you see when a plugin is refused:
+
+| Cause | Message |
+|---|---|
+| No fingerprint (built with an older SDK) | `Plugin <path> was built with an incompatible SDK (no ABI fingerprint). Update or rebuild the plugin.` |
+| Fingerprint differs | `Plugin <path> is incompatible: plugin ABI '...', app ABI '...'. Update or rebuild the plugin.` |
+| Core below `min_core_version` | `Plugin <name> requires Time Tracker >= <min>, this is <version>` |
+| Core above `max_core_version` | `Plugin <name> requires Time Tracker <= <max>, this is <version>` |
+
+At install or upgrade the error is shown to the user and the previously installed version stays in place. At startup the plugin is skipped and logged; other plugins still load.
+
+### Local SDK override
+
+To build a plugin against a sibling checkout of the app, create `.cargo/config.toml` in the plugin repository (and git-ignore it):
+
+```toml
+[patch.crates-io]
+time-tracker-plugin-sdk = { path = "../time-tracker-app/plugin-sdk" }
 ```
 
 ## Plugin Manifest
@@ -190,8 +206,8 @@ description = "A description of your plugin"
 repository = "https://github.com/yourusername/my-plugin"
 license = "MIT"
 api_version = "1.0.0"
-min_core_version = "1.0.0"
-max_core_version = "2.0.0"
+min_core_version = "0.5.0"
+max_core_version = "1.0.0"
 
 [backend]
 library_name = "my_plugin.dll"  # Windows
@@ -234,9 +250,9 @@ allowed_plugins = []  # Deny all cross-plugin access
 - **`description`** (required): Plugin description
 - **`repository`** (optional): GitHub repository URL
 - **`license`** (optional): License identifier
-- **`api_version`** (optional): Required API version
-- **`min_core_version`** (optional): Minimum core app version
-- **`max_core_version`** (optional): Maximum core app version
+- **`api_version`** (optional): Informational only
+- **`min_core_version`** (optional): Minimum core app version, inclusive strict semver. A plugin outside the bounds, or with an unparsable bound, is rejected at install and at load
+- **`max_core_version`** (optional): Maximum core app version, inclusive
 - **`dependencies`** (optional): Array of plugin dependencies. Each dependency has:
   - `plugin_id` (required): ID of the required plugin
   - `version` (optional): Version constraint (e.g., `">=1.0.0"`, `"1.2.3"`)
@@ -1544,19 +1560,7 @@ impl Plugin for MinimalPlugin {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn _plugin_create() -> *mut dyn Plugin {
-    Box::into_raw(Box::new(MinimalPlugin::new()))
-}
-
-#[no_mangle]
-pub extern "C" fn _plugin_destroy(plugin: *mut dyn Plugin) {
-    if !plugin.is_null() {
-        unsafe {
-            let _ = Box::from_raw(plugin);
-        }
-    }
-}
+time_tracker_plugin_sdk::export_plugin!(MinimalPlugin::new());
 ```
 
 ### Plugin with Schema Extension
@@ -1575,7 +1579,7 @@ impl Plugin for SchemaExtensionPlugin {
     // ... info, invoke_command, shutdown ...
     
     fn initialize(&mut self, api: &dyn PluginAPIInterface) -> Result<(), String> {
-        // Add a project_id column to activities
+        // Add a project_id column to activities (indexed; SQLite cannot add the constraint)
         api.register_schema_extension(
             EntityType::Activity,
             vec![
@@ -1654,7 +1658,8 @@ fn invoke_command(&self, command: &str, params: serde_json::Value, api: &dyn Plu
 
 - Check that `plugin.toml` is valid
 - Verify library file exists and matches `library_name`
-- Check that FFI exports (`_plugin_create`, `_plugin_destroy`) are present
+- Check that `export_plugin!` is used: the app log names both ABI fingerprints when they differ (see [Binary compatibility](#binary-compatibility))
+- Check `min_core_version` / `max_core_version` against the app version
 - Ensure plugin is compiled for the correct platform
 
 ### Initialization Errors

@@ -1,0 +1,4 @@
+# Plugins are loaded only if built with exactly this compiler (see plugin-sdk/src/abi.rs).
+[toolchain]
+channel = "1.100.1"
+targets = ["x86_64-pc-windows-msvc"]

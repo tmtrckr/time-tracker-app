@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1]
+
+### Added
+- Transcription (off by default): speech from the microphone and the computer's sound output is turned into text locally and stored for 30 days by default. Audio is not saved. See [docs/transcription.md](docs/transcription.md)
+- Speech counts as activity, so listening in a meeting no longer marks you idle (can be turned off)
+- Downloadable speech models: Parakeet TDT 0.6B v3 (default) and v2, Moonshine Base, SenseVoice Small, or your own local model
+- Tray "Listening" indicator with "Stop listening"
+- Agent access over MCP through the `tt-mcp` bridge (off by default), with separate switches for transcripts and for changes, a token, a rate limit and an access log. See [docs/agents-mcp.md](docs/agents-mcp.md)
+
+### Changed
+- The database schema is now version 14; existing data is migrated on first start
+
+### Known limitations
+- Whisper models are not available yet
+- No transcription on Intel Macs
+- macOS and Linux behaviour is unverified
+- Transcription latency has not been measured
+
+## [0.5.0]
+
+**Plugins built with an SDK older than 0.5.0 are rejected and must be rebuilt.**
+
+### Changed
+- Plugins export their entry points with `export_plugin!`; the app loads a plugin only if its SDK ABI and compiler match
+- Plugin `min_core_version` / `max_core_version` are now enforced at install and at load
+- `get_activities` in the plugin API includes plugin-added columns
+- A rejected plugin package no longer overwrites the installed version
+- The Rust toolchain is pinned (`rust-toolchain.toml`, 1.100.1); the SDK pins `serde_json` (with `preserve_order`) and `indexmap`
+- Plugins need version 1.1.0 (Billing, Goals, Pomodoro, Projects & Tasks) built against SDK 0.5.0
+
+### Removed
+- SDK constant `SDK_VERSION` (`ABI_VERSION` replaces it)
+
+### Fixed
+- Plugin tables with a `PRIMARY KEY` in the column type are created, and one plugin's schema error no longer blocks the others
+- Foreign keys to tables of other plugins are omitted, so inserts work without that plugin
+- Plugin tables exist right after install or enable, without a restart
+- Uninstalling a loaded plugin unloads it first
+- Goals plugin: goal commands, progress, alerts and its frontend work again
+
 ## [0.3.0] - 2026-02-14
 
 ### Added

@@ -2,7 +2,8 @@
 
 use crate::commands::common::AppState;
 use crate::plugin_system::{PluginDiscovery, PluginLoader};
-use dirs::data_dir;
+use crate::plugin_system::activate::activate;
+use crate::plugin_system::discovery::check_core_compat;
 use std::sync::Arc;
 use tauri::State;
 
@@ -255,6 +256,8 @@ pub async fn install_plugin(
     let release = discovery.get_latest_release(&repository_url).await?;
     let asset = discovery.get_platform_asset(&release)?;
     let manifest = discovery.get_plugin_manifest(&repository_url).await?;
+    // Fail before downloading when the repository already says it cannot work here
+    check_core_compat(&manifest.plugin, env!("CARGO_PKG_VERSION"))?;
     let plugin_id = manifest.plugin.name.clone();
     let author = manifest.plugin.author.clone();
     
@@ -262,16 +265,19 @@ pub async fn install_plugin(
         return Err("Plugin author is required in manifest".to_string());
     }
     
-    let data_dir = data_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("timetracker");
-    let plugins_dir = data_dir.join("plugins");
+    let loader = plugin_loader(&state)?;
+    let staging = loader.install_from_release(&plugin_id, asset).await?;
+    let installed_manifest = match loader.verify_package(&staging) {
+        Ok(manifest) => manifest,
+        Err(e) => {
+            std::fs::remove_dir_all(&staging).ok();
+            return Err(e);
+        }
+    };
     
-    let loader = PluginLoader::new(plugins_dir);
-    let manifest_path = loader.install_from_release(&author, &plugin_id, asset).await?;
-    
-    let installed_manifest = loader.load_manifest(&manifest_path)?;
-    loader.validate_manifest(&installed_manifest)?;
+    // The running version must be unloaded before its files can be replaced
+    deactivate(&state, &plugin_id);
+    let manifest_path = loader.promote(&author, &plugin_id, &staging)?;
     
     let frontend_entry = installed_manifest.frontend.as_ref()
         .and_then(|f| f.entry.clone());
@@ -291,47 +297,51 @@ pub async fn install_plugin(
         Some(&author),
     )?;
     
-    if let Some(plugin_registry) = &state.plugin_registry {
-        if let Some(extension_registry) = &state.extension_registry {
-            let app_loader = state.plugin_loader.as_ref()
-                .ok_or_else(|| "Plugin loader not available".to_string())?;
-            
-            match app_loader.load_dynamic_plugin(&author, &plugin_id) {
-                Ok(mut plugin) => {
-                    use crate::plugin_system::api::PluginAPI;
-                    use time_tracker_plugin_sdk::PluginAPIInterface;
-                    
-                    // Load manifest and register exposed tables before initialization
-                    if let Ok(manifest) = app_loader.load_manifest(&manifest_path) {
-                        if let Some(ref exposed_tables) = manifest.plugin.exposed_tables {
-                            if let Err(e) = extension_registry.register_exposed_tables(&plugin_id, exposed_tables) {
-                                eprintln!("Warning: Failed to register exposed tables for plugin {}: {}", plugin_id, e);
-                            }
-                        }
-                    }
-                    
-                    let api = PluginAPI::new(Arc::clone(&state.db), Arc::clone(extension_registry), plugin_id.clone());
-                    match plugin.initialize(&api as &dyn PluginAPIInterface) {
-                        Ok(()) => {
-                            if let Err(e) = plugin_registry.register(plugin) {
-                                eprintln!("Warning: Failed to register plugin {} after installation: {}", plugin_id, e);
-                            } else {
-                                eprintln!("Loaded and registered plugin after installation: {}", plugin_id);
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: Failed to initialize plugin {} after installation: {}", plugin_id, e);
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("Warning: Failed to load plugin {} after installation: {}", plugin_id, e);
-                }
-            }
-        }
+    if installed_manifest.backend.is_some() {
+        activate_installed(&state, &author, &plugin_id)?;
     }
     
     Ok(())
+}
+
+fn plugin_loader<'a>(state: &'a AppState) -> Result<&'a PluginLoader, String> {
+    state
+        .plugin_loader
+        .as_deref()
+        .ok_or_else(|| "Plugin loader not available".to_string())
+}
+
+/// Load an installed plugin's library and activate it.
+fn activate_installed(state: &AppState, author: &str, plugin_id: &str) -> Result<(), String> {
+    let registry = state.plugin_registry.as_ref()
+        .ok_or_else(|| "Plugin registry not available".to_string())?;
+    let extension_registry = state.extension_registry.as_ref()
+        .ok_or_else(|| "Extension registry not available".to_string())?;
+    let loader = plugin_loader(state)?;
+    
+    let (plugin, manifest) = loader.load_dynamic_plugin(author, plugin_id)?;
+    activate(
+        &state.db,
+        extension_registry,
+        registry,
+        plugin_id,
+        plugin,
+        manifest.plugin.exposed_tables.as_deref().unwrap_or_default(),
+    )
+    .inspect_err(|_| {
+        loader.unload_plugin_library(plugin_id).ok();
+    })
+}
+
+/// Drop a running plugin and unload its library; does nothing if it is not loaded.
+fn deactivate(state: &AppState, plugin_id: &str) {
+    // Order matters: the instance's code lives in the library
+    if let Some(registry) = &state.plugin_registry {
+        registry.unregister(plugin_id).ok();
+    }
+    if let Some(loader) = &state.plugin_loader {
+        loader.unload_plugin_library(plugin_id).ok();
+    }
 }
 
 /// List all installed plugins
@@ -374,12 +384,7 @@ pub async fn uninstall_plugin(
     } else {
         if let Some(manifest_path_str) = &plugin_info.5 {
             let manifest_path = std::path::PathBuf::from(manifest_path_str);
-            let data_dir = data_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join("timetracker");
-            let plugins_dir = data_dir.join("plugins");
-            let loader = PluginLoader::new(plugins_dir);
-            if let Ok(manifest) = loader.load_manifest(&manifest_path) {
+            if let Ok(manifest) = plugin_loader(&state)?.load_manifest(&manifest_path) {
                 manifest.plugin.author
             } else {
                 return Err(format!("Failed to load manifest for plugin {} to get author", plugin_id));
@@ -391,12 +396,9 @@ pub async fn uninstall_plugin(
     
     state.db.uninstall_plugin(&plugin_id)?;
     
-    let data_dir = data_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("timetracker");
-    let plugins_dir = data_dir.join("plugins");
-    let loader = PluginLoader::new(plugins_dir);
-    loader.uninstall(&author, &plugin_id)?;
+    // A loaded library cannot be deleted on Windows
+    deactivate(&state, &plugin_id);
+    plugin_loader(&state)?.uninstall(&author, &plugin_id)?;
     
     Ok(())
 }
@@ -418,19 +420,7 @@ pub fn disable_plugin(
     plugin_id: String,
 ) -> Result<(), String> {
     state.db.set_plugin_enabled(&plugin_id, false)?;
-    
-    if let Some(plugin_registry) = &state.plugin_registry {
-        if let Err(e) = plugin_registry.unregister(&plugin_id) {
-            eprintln!("Warning: Failed to unregister plugin {}: {}", plugin_id, e);
-        }
-    }
-    
-    if let Some(plugin_loader) = &state.plugin_loader {
-        if let Err(e) = plugin_loader.unload_plugin_library(&plugin_id) {
-            eprintln!("Warning: Failed to unload plugin {} library: {}", plugin_id, e);
-        }
-    }
-    
+    deactivate(&state, &plugin_id);
     Ok(())
 }
 
@@ -454,12 +444,7 @@ pub fn load_plugin(
     } else {
         if let Some(manifest_path_str) = &plugin_info.5 {
             let manifest_path = std::path::PathBuf::from(manifest_path_str);
-            let data_dir = data_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join("timetracker");
-            let plugins_dir = data_dir.join("plugins");
-            let loader = PluginLoader::new(plugins_dir);
-            if let Ok(manifest) = loader.load_manifest(&manifest_path) {
+            if let Ok(manifest) = plugin_loader(&state)?.load_manifest(&manifest_path) {
                 manifest.plugin.author
             } else {
                 return Err(format!("Failed to load manifest for plugin {} to get author", plugin_id));
@@ -469,47 +454,15 @@ pub fn load_plugin(
         }
     };
     
-    if let Some(plugin_registry) = &state.plugin_registry {
-        if let Some(extension_registry) = &state.extension_registry {
-            let loader = state.plugin_loader.as_ref()
-                .ok_or_else(|| "Plugin loader not available".to_string())?;
-            
-            match loader.load_dynamic_plugin(&author, &plugin_id) {
-                Ok(mut plugin) => {
-                    use crate::plugin_system::api::PluginAPI;
-                    use time_tracker_plugin_sdk::PluginAPIInterface;
-                    
-                    // Load manifest and register exposed tables before initialization
-                    if let Some(manifest_path_str) = &plugin_info.5 {
-                        let manifest_path_buf = std::path::PathBuf::from(manifest_path_str);
-                        if let Ok(manifest) = loader.load_manifest(&manifest_path_buf) {
-                            if let Some(ref exposed_tables) = manifest.plugin.exposed_tables {
-                                if let Err(e) = extension_registry.register_exposed_tables(&plugin_id, exposed_tables) {
-                                    eprintln!("Warning: Failed to register exposed tables for plugin {}: {}", plugin_id, e);
-                                }
-                            }
-                        }
-                    }
-                    
-                    let api = PluginAPI::new(Arc::clone(&state.db), Arc::clone(extension_registry), plugin_id.clone());
-                    match plugin.initialize(&api as &dyn PluginAPIInterface) {
-                        Ok(()) => {
-                            plugin_registry.register(plugin)
-                                .map_err(|e| format!("Failed to register plugin: {}", e))?;
-                        }
-                        Err(e) => {
-                            return Err(format!("Failed to initialize plugin: {}", e));
-                        }
-                    }
-                }
-                Err(e) => {
-                    return Err(format!("Failed to load plugin library: {}", e));
-                }
-            }
-        }
+    let loaded = state
+        .plugin_registry
+        .as_ref()
+        .is_some_and(|registry| registry.get_plugin_ids().contains(&plugin_id));
+    if loaded {
+        return Ok(());
     }
     
-    Ok(())
+    activate_installed(&state, &author, &plugin_id)
 }
 
 /// Unload plugin from runtime (for dynamic libraries)

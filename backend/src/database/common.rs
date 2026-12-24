@@ -5,7 +5,40 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// Latest schema version; new installs get this without running migrations.
-const LATEST_SCHEMA_VERSION: i64 = 13;
+const LATEST_SCHEMA_VERSION: i64 = 14;
+
+/// Transcripts and the MCP audit log (v14). Run by `init` (new installs) and `migrate_v14` (existing ones).
+const SCHEMA_V14: &str = r#"
+    CREATE TABLE IF NOT EXISTS transcript_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at_ms INTEGER NOT NULL,
+        ended_at_ms INTEGER,
+        model_id TEXT NOT NULL,
+        mic_device TEXT,
+        system_device TEXT
+    );
+    CREATE TABLE IF NOT EXISTS transcript_segments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        seq INTEGER NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('mic','system')),
+        started_at_ms INTEGER NOT NULL,
+        ended_at_ms INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        activity_id INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_segments_started ON transcript_segments(started_at_ms);
+    CREATE INDEX IF NOT EXISTS idx_segments_activity ON transcript_segments(activity_id);
+    CREATE TABLE IF NOT EXISTS mcp_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at_ms INTEGER NOT NULL,
+        tool TEXT NOT NULL,
+        args_summary TEXT NOT NULL,
+        result_bytes INTEGER NOT NULL,
+        outcome TEXT NOT NULL
+    );
+"#;
 
 /// System category IDs (negative to avoid conflicts with regular categories)
 pub const SYSTEM_CATEGORY_UNCATEGORIZED: i64 = -1;
@@ -36,7 +69,10 @@ impl Database {
     /// Initialize the database schema
     pub(crate) fn init(&self) -> Result<()> {
         let conn = self.conn.lock().unwrap();
-        
+
+        // Deleted transcripts must not linger in free pages.
+        conn.pragma_update(None, "secure_delete", "ON")?;
+
         // Create tables
         conn.execute_batch(r#"
             -- Activities table
@@ -113,7 +149,15 @@ impl Database {
                 installed_at INTEGER NOT NULL,
                 enabled BOOLEAN DEFAULT TRUE
             );
+
+            -- Auto-timestamp columns of plugin tables (also in migrate_v13; fresh installs skip migrations)
+            CREATE TABLE IF NOT EXISTS plugin_auto_timestamps (
+                table_name TEXT PRIMARY KEY,
+                created_at_col TEXT,
+                updated_at_col TEXT
+            );
         "#)?;
+        conn.execute_batch(SCHEMA_V14)?;
 
         // Check if this is a fresh install or existing database
         let existing_version: Option<i64> = conn
@@ -267,7 +311,19 @@ impl Database {
         if version < 11 { self.migrate_v11(conn)?; }
         if version < 12 { self.migrate_v12(conn)?; }
         if version < 13 { self.migrate_v13(conn)?; }
+        if version < 14 { self.migrate_v14(conn)?; }
 
+        Ok(())
+    }
+
+    fn migrate_v14(&self, conn: &Connection) -> Result<()> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(SCHEMA_V14)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('schema_version', '14')",
+            [],
+        )?;
+        tx.commit()?;
         Ok(())
     }
 

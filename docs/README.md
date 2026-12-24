@@ -2,6 +2,13 @@
 
 Welcome to the Time Tracker Plugin System documentation. This directory contains comprehensive guides and references for developing plugins that extend the Time Tracker application.
 
+## User guides
+
+- [Transcription](./transcription.md)
+- [Agents (MCP)](./agents-mcp.md) and the [tool reference](./mcp-tools.md)
+- [Privacy](./privacy.md)
+- [Capture protocol v1](./capture-proto-v1.md)
+
 ## Documentation Structure
 
 ### 📚 [Plugin Development Guide](./PLUGIN_DEVELOPMENT.md)

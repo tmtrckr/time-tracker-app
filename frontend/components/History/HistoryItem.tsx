@@ -2,6 +2,7 @@ import React from 'react';
 import { Activity, ManualEntry } from '../../types';
 import { formatDuration, formatTime } from '../../utils/format';
 import Button from '../Common/Button';
+import { ActivityTranscript } from './ActivityTranscript';
 import { Edit2, Trash2, Play, Tag } from 'lucide-react';
 
 export type HistoryItem = {
@@ -119,6 +120,7 @@ export const ActivityItem: React.FC<HistoryItemProps & { item: HistoryItem & { d
               Create New Rule
             </Button>
           )}
+          <ActivityTranscript activityId={activity.id!} />
           {onDeleteActivity && (
             <Button
               type="button"

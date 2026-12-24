@@ -1,0 +1,168 @@
+[
+  {
+    "id": "parakeet-tdt-0.6b-v3-int8",
+    "name": "Parakeet TDT 0.6B v3",
+    "engine": "parakeet",
+    "languages": [
+      "en",
+      "es",
+      "fr",
+      "de",
+      "bg",
+      "hr",
+      "cs",
+      "da",
+      "nl",
+      "et",
+      "fi",
+      "el",
+      "hu",
+      "it",
+      "lv",
+      "lt",
+      "mt",
+      "pl",
+      "pt",
+      "ro",
+      "sk",
+      "sl",
+      "sv",
+      "ru",
+      "uk"
+    ],
+    "language_selectable": false,
+    "size_mb": 671,
+    "recommended": true,
+    "licence": "CC-BY-4.0, NVIDIA Parakeet TDT 0.6B v3; ONNX export by istupakov",
+    "attribution_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+    "files": [
+      {
+        "path": "encoder-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/encoder-model.int8.onnx",
+        "bytes": 652183999,
+        "sha256": "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"
+      },
+      {
+        "path": "decoder_joint-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/decoder_joint-model.int8.onnx",
+        "bytes": 18202004,
+        "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"
+      },
+      {
+        "path": "nemo128.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/nemo128.onnx",
+        "bytes": 139764,
+        "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"
+      },
+      {
+        "path": "vocab.txt",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/vocab.txt",
+        "bytes": 93939,
+        "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+      }
+    ]
+  },
+  {
+    "id": "parakeet-tdt-0.6b-v2-int8",
+    "name": "Parakeet TDT 0.6B v2 (English)",
+    "engine": "parakeet",
+    "languages": [
+      "en"
+    ],
+    "language_selectable": false,
+    "size_mb": 646,
+    "recommended": false,
+    "licence": "CC-BY-4.0, NVIDIA Parakeet TDT 0.6B v2; ONNX export by istupakov",
+    "attribution_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx",
+    "files": [
+      {
+        "path": "encoder-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45/encoder-model.int8.onnx",
+        "bytes": 636386400,
+        "sha256": "4aa078000b297e76b2620d1d07becfb1fd612971845fd3e27fcca35e9114d89d"
+      },
+      {
+        "path": "decoder_joint-model.int8.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45/decoder_joint-model.int8.onnx",
+        "bytes": 9716793,
+        "sha256": "097d6c656ab40d266b8030c369a4d836934cb7f3aaea7b8827a37784a1b6ee19"
+      },
+      {
+        "path": "nemo128.onnx",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45/nemo128.onnx",
+        "bytes": 138778,
+        "sha256": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07"
+      },
+      {
+        "path": "vocab.txt",
+        "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45/vocab.txt",
+        "bytes": 9384,
+        "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"
+      }
+    ]
+  },
+  {
+    "id": "moonshine-base-en",
+    "name": "Moonshine Base (English)",
+    "engine": "moonshine",
+    "languages": [
+      "en"
+    ],
+    "language_selectable": false,
+    "size_mb": 251,
+    "recommended": false,
+    "licence": "MIT, Moonshine by Useful Sensors; ONNX export by onnx-community",
+    "attribution_url": "https://huggingface.co/onnx-community/moonshine-base-ONNX",
+    "files": [
+      {
+        "path": "encoder_model.onnx",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/onnx/encoder_model.onnx",
+        "bytes": 80818781,
+        "sha256": "153e128e7abd64a74ee47f2c3f585c3171c4d46cbb368b032827934c4e01e779"
+      },
+      {
+        "path": "decoder_model_merged.onnx",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/onnx/decoder_model_merged.onnx",
+        "bytes": 166211345,
+        "sha256": "58778763ca8438963190244d6b26572bdca2cedec56a4b91e828f3f2d69ef3c5"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/tokenizer.json",
+        "bytes": 3761754,
+        "sha256": "7b913404bdd039af4756783218af4440bc07fb7d6d8258d677e34f95b3ec416f"
+      }
+    ]
+  },
+  {
+    "id": "sense-voice-int8",
+    "name": "SenseVoice Small",
+    "engine": "sensevoice",
+    "languages": [
+      "zh",
+      "en",
+      "ja",
+      "ko",
+      "yue"
+    ],
+    "language_selectable": true,
+    "size_mb": 240,
+    "recommended": false,
+    "licence": "FunASR Model License, SenseVoice by FunAudioLLM; ONNX export by sherpa-onnx",
+    "attribution_url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+    "files": [
+      {
+        "path": "model.int8.onnx",
+        "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx",
+        "bytes": 239233841,
+        "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+      },
+      {
+        "path": "tokens.txt",
+        "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt",
+        "bytes": 315894,
+        "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+      }
+    ]
+  }
+]

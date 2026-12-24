@@ -1,0 +1,13 @@
+[package]
+name = "tt-capture-proto"
+version.workspace = true
+description = "Contracts between TimeTracker, its capture sidecar (tt-hear) and its MCP bridge (tt-mcp)"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = "1.0"
+dirs = "5.0"

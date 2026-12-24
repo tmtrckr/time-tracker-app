@@ -22,6 +22,8 @@ pub mod settings;
 pub mod stats;
 pub mod plugins;
 pub mod plugin_tables;
+pub mod transcripts;
+pub mod mcp_audit;
 
 // Re-export Database and constants
 pub use common::Database;

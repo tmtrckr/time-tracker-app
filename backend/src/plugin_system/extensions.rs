@@ -6,7 +6,7 @@ use crate::database::{Database, Activity};
 use crate::plugin_system::discovery::ExposedTable;
 
 // Re-export SDK types for convenience
-pub use time_tracker_plugin_sdk::{EntityType, ExtensionType, SchemaChange, ModelField, AutoTimestamp};
+pub use time_tracker_plugin_sdk::{EntityType, ExtensionType, SchemaChange, ModelField, AutoTimestamp, ForeignKey, TableColumn};
 
 /// Activity hook for data processing (backend-specific)
 pub struct ActivityHook {
@@ -162,48 +162,17 @@ impl ExtensionRegistry {
         vec![]
     }
     
-    /// Get schema extensions for an entity type
-    pub fn get_schema_extensions(&self, entity_type: EntityType) -> Vec<Extension> {
-        let extensions = self.extensions.lock().ok();
-        if let Some(ext_map) = extensions {
-            if let Some(exts) = ext_map.get(&entity_type) {
-                return exts.iter()
-                    .filter(|e| matches!(e.extension_type, ExtensionType::DatabaseSchema))
-                    .map(|e| Extension {
-                        plugin_id: e.plugin_id.clone(),
-                        entity_type: e.entity_type,
-                        extension_type: e.extension_type.clone(),
-                        schema_changes: e.schema_changes.clone(),
-                        model_fields: e.model_fields.clone(),
-                        hook: None, // Can't clone hooks
-                        query_filters: vec![], // Can't clone filters
-                    })
-                    .collect();
-            }
-        }
-        vec![]
-    }
-    
-    /// Get model extensions for an entity type
-    pub fn get_model_extensions(&self, entity_type: EntityType) -> Vec<Extension> {
-        let extensions = self.extensions.lock().ok();
-        if let Some(ext_map) = extensions {
-            if let Some(exts) = ext_map.get(&entity_type) {
-                return exts.iter()
-                    .filter(|e| matches!(e.extension_type, ExtensionType::Model))
-                    .map(|e| Extension {
-                        plugin_id: e.plugin_id.clone(),
-                        entity_type: e.entity_type,
-                        extension_type: e.extension_type.clone(),
-                        schema_changes: e.schema_changes.clone(),
-                        model_fields: e.model_fields.clone(),
-                        hook: None,
-                        query_filters: vec![],
-                    })
-                    .collect();
-            }
-        }
-        vec![]
+    /// Schema changes registered by one plugin
+    pub fn schema_changes_for(&self, plugin_id: &str) -> Vec<SchemaChange> {
+        let Ok(extensions) = self.extensions.lock() else {
+            return Vec::new();
+        };
+        extensions
+            .values()
+            .flatten()
+            .filter(|e| e.plugin_id == plugin_id && e.extension_type == ExtensionType::DatabaseSchema)
+            .flat_map(|e| e.schema_changes.iter().cloned())
+            .collect()
     }
     
     /// Get data hooks for an entity type

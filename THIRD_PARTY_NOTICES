@@ -1,0 +1,91 @@
+Third-party notices for TimeTracker (transcription and agent access)
+
+This file covers the components added for transcription (tt-hear) and the MCP bridge (tt-mcp).
+It is not a full list of every dependency; see Cargo.lock and package-lock.json.
+
+================================================================================
+Source and design credits
+================================================================================
+
+scrawl-hear
+  The capture pipeline in sidecars/hear (ring, resampler, segmenter, backlog, device state machine,
+  engine seam) is ported from the call-transcript sidecar of the author's own "scrawl" project.
+  Reused with the author's approval.
+
+Handy (https://github.com/cjpais/Handy), MIT
+  Design reference for the model catalog and model manager. No code is bundled.
+
+================================================================================
+Software
+================================================================================
+
+transcribe-rs 0.3.12   https://github.com/cjpais/transcribe-rs
+  MIT. Copyright (c) 2025 Ilya Stupakov
+
+ort 2.0.0-rc.12        https://github.com/pykeio/ort
+  MIT OR Apache-2.0. Copyright (c) 2023-2026 pyke.io; Copyright (c) 2020 Nicolas Bigaouette
+
+ONNX Runtime (linked into tt-hear)   https://github.com/microsoft/onnxruntime
+  MIT. Copyright (c) Microsoft Corporation
+
+cpal 0.18.2            https://github.com/RustAudio/cpal
+  Apache-2.0
+
+interprocess 2.4       https://github.com/kotauskas/interprocess
+  0BSD OR Apache-2.0. Copyright (c) 2020-2026 Goat
+
+rubato 5, audioadapter-buffers 5     https://github.com/HEnquist
+  MIT OR Apache-2.0. Copyright (c) Henrik Enquist
+
+hound 3.5              https://github.com/ruuda/hound
+  Apache-2.0. Copyright Ruud van Asseldonk
+
+Apache License 2.0 text: https://www.apache.org/licenses/LICENSE-2.0
+
+================================================================================
+Model bundled with tt-hear
+================================================================================
+
+Silero VAD v4.0        https://github.com/snakers4/silero-vad
+  MIT. Copyright (c) 2020-present Silero Team
+  File: sidecars/hear/assets/silero_vad_v4.onnx
+  SHA-256: a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28
+
+================================================================================
+Speech models downloaded at the user's request (not bundled)
+================================================================================
+
+NVIDIA Parakeet TDT 0.6B v3 and v2
+  CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). (c) NVIDIA Corporation.
+  Original models: https://huggingface.co/nvidia
+  Modified: converted to ONNX and quantized to int8 by istupakov
+    https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+    https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx
+
+Moonshine Base
+  MIT. Useful Sensors. ONNX export by onnx-community:
+    https://huggingface.co/onnx-community/moonshine-base-ONNX
+
+SenseVoice Small
+  FunASR Model License. FunAudioLLM. ONNX export by sherpa-onnx:
+    https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+    License: https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+
+================================================================================
+MIT License (applies to the components marked MIT, with their copyright lines above)
+================================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

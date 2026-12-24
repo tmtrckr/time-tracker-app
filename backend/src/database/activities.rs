@@ -7,6 +7,52 @@ use super::models::Activity;
 use super::common::SYSTEM_CATEGORY_UNCATEGORIZED;
 use chrono::Local;
 
+/// `WHERE … ORDER BY … LIMIT …` shared by the typed and the JSON activity queries.
+pub(super) fn activities_query_clauses(
+    start: i64,
+    end: i64,
+    limit: Option<i64>,
+    offset: Option<i64>,
+    exclude_idle: Option<bool>,
+    category_ids: Option<&[i64]>,
+) -> (String, Vec<SqliteValue>) {
+    let mut where_parts: Vec<String> = vec!["started_at >= ?".to_string(), "started_at <= ?".to_string()];
+    let mut params_vec: Vec<SqliteValue> = vec![
+        SqliteValue::Integer(start),
+        SqliteValue::Integer(end),
+    ];
+    
+    if let Some(true) = exclude_idle {
+        where_parts.push("is_idle = 0".to_string());
+    }
+    
+    if let Some(ids) = category_ids {
+        if !ids.is_empty() {
+            let placeholders = vec!["?"; ids.len()].join(",");
+            where_parts.push(format!("category_id IN ({})", placeholders));
+            params_vec.extend(ids.iter().map(|id| SqliteValue::Integer(*id)));
+        }
+    }
+    
+    let mut clauses = format!("WHERE {} ORDER BY started_at ASC", where_parts.join(" AND "));
+    
+    // Add pagination
+    match (limit, offset) {
+        (Some(limit_val), Some(offset_val)) => {
+            clauses.push_str(" LIMIT ? OFFSET ?");
+            params_vec.push(SqliteValue::Integer(limit_val));
+            params_vec.push(SqliteValue::Integer(offset_val));
+        }
+        (Some(limit_val), None) => {
+            clauses.push_str(" LIMIT ?");
+            params_vec.push(SqliteValue::Integer(limit_val));
+        }
+        (None, _) => {}
+    }
+    
+    (clauses, params_vec)
+}
+
 impl Database {
     /// Insert or update an activity record.
     /// Returns the activity id (existing or newly inserted).
@@ -276,50 +322,13 @@ impl Database {
             })
         };
         
-        // Build WHERE clause components
-        let mut where_parts: Vec<String> = vec!["started_at >= ?".to_string(), "started_at <= ?".to_string()];
-        let mut params_vec: Vec<SqliteValue> = vec![
-            SqliteValue::Integer(start),
-            SqliteValue::Integer(end),
-        ];
-        
-        if let Some(true) = exclude_idle {
-            where_parts.push("is_idle = 0".to_string());
-        }
-        
-        if let Some(ids) = category_ids {
-            if !ids.is_empty() {
-                let placeholders: Vec<String> = (0..ids.len()).map(|_| "?".to_string()).collect();
-                let category_filter = format!("category_id IN ({})", placeholders.join(","));
-                where_parts.push(category_filter);
-                for id in ids {
-                    params_vec.push(SqliteValue::Integer(*id));
-                }
-            }
-        }
-        
-        let where_clause = where_parts.join(" AND ");
-        let mut query = format!(
+        let (clauses, params_vec) =
+            activities_query_clauses(start, end, limit, offset, exclude_idle, category_ids);
+        let query = format!(
             "SELECT id, app_name, window_title, domain, category_id, started_at, duration_sec, is_idle
-             FROM activities
-             WHERE {}
-             ORDER BY started_at ASC",
-            where_clause
+             FROM activities {}",
+            clauses
         );
-        
-        // Add pagination
-        match (limit, offset) {
-            (Some(limit_val), Some(offset_val)) => {
-                query.push_str(" LIMIT ? OFFSET ?");
-                params_vec.push(SqliteValue::Integer(limit_val));
-                params_vec.push(SqliteValue::Integer(offset_val));
-            }
-            (Some(limit_val), None) => {
-                query.push_str(" LIMIT ?");
-                params_vec.push(SqliteValue::Integer(limit_val));
-            }
-            (None, _) => {}
-        }
         
         let mut stmt = conn.prepare(&query)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(params_vec.iter()), map_row)?;

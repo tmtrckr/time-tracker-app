@@ -300,9 +300,8 @@ impl PluginAPIInterface for PluginAPI {
                     .map(|arr| arr.iter().filter_map(|v| v.as_i64()).collect::<Vec<i64>>());
                 let activities = self
                     .db
-                    .get_activities(start, end, limit, offset, exclude_idle, category_ids.as_deref())
-                    .map_err(|e| e.to_string())?;
-                Ok(serde_json::to_value(activities).map_err(|e| e.to_string())?)
+                    .get_activities_as_json(start, end, limit, offset, exclude_idle, category_ids.as_deref())?;
+                Ok(serde_json::Value::Array(activities))
             }
             // Manual entry methods
             "create_manual_entry" => {
@@ -590,9 +589,8 @@ impl PluginAPIInterface for PluginAPI {
         let category_ids = filters.as_ref().and_then(|f| f.category_ids.as_ref().map(|v| v.as_slice()));
         let activities = self
             .db
-            .get_activities(start, end, limit, offset, exclude_idle, category_ids)
-            .map_err(|e| e.to_string())?;
-        Ok(serde_json::to_value(activities).map_err(|e| e.to_string())?)
+            .get_activities_as_json(start, end, limit, offset, exclude_idle, category_ids)?;
+        Ok(serde_json::Value::Array(activities))
     }
     
     fn get_manual_entries(&self, start: i64, end: i64) -> Result<serde_json::Value, String> {

@@ -5,6 +5,7 @@ import {
   Timer,
   FileText,
   Package,
+  ScrollText,
   X
 } from 'lucide-react';
 import { useStore } from '../../store';
@@ -23,6 +24,7 @@ interface SidebarProps {
 const coreNavItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'history', label: 'History', icon: History },
+  { id: 'transcripts', label: 'Transcripts', icon: ScrollText },
   { id: 'reports', label: 'Reports', icon: FileText },
   { id: 'marketplace', label: 'Marketplace', icon: Package },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -43,7 +45,7 @@ export default function Sidebar({ currentView, onNavigate, onClose }: SidebarPro
   const navItems = [
     ...coreNavItems.map(item => ({
       ...item,
-      order: item.id === 'dashboard' ? 0 : item.id === 'history' ? 1 : item.id === 'reports' ? 2 : item.id === 'marketplace' ? 4 : 5,
+      order: item.id === 'dashboard' ? 0 : item.id === 'history' || item.id === 'transcripts' ? 1 : item.id === 'reports' ? 2 : item.id === 'marketplace' ? 4 : 5,
     })),
     ...pluginSidebarItems.map(item => ({
       id: item.route,

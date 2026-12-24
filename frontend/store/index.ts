@@ -3,9 +3,9 @@ import { persist } from 'zustand/middleware';
 import type { Activity, Category, Settings, ManualEntry, DateRange, DateRangePreset } from '../types';
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns';
 
-type SettingsTab = 'general' | 'categories' | 'rules' | 'about';
+type SettingsTab = 'general' | 'categories' | 'rules' | 'transcription' | 'agents' | 'about';
 
-export type View = 'dashboard' | 'history' | 'reports' | 'settings' | 'marketplace';
+export type View = 'dashboard' | 'history' | 'transcripts' | 'reports' | 'settings' | 'marketplace';
 
 /** Shared helper: compute date range from preset (and optional custom range for preset 'custom'). */
 export function presetToDateRange(preset: DateRangePreset, now: Date, customRange?: DateRange): DateRange {

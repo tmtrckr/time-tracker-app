@@ -1,7 +1,7 @@
 {
   "name": "time-tracker-app",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.1",
   "description": "Desktop application for automatic time tracking",
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "cd backend && tauri dev",
-    "tauri:build": "cd backend && tauri build",
+    "tauri:build": "node scripts/build-sidecars.mjs && cd backend && tauri build --config tauri.sidecar.conf.json",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {

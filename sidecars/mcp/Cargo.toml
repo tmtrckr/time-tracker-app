@@ -1,0 +1,13 @@
+[package]
+name = "tt-mcp"
+version.workspace = true
+description = "Stdio MCP server that forwards tool calls to the running TimeTracker"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+tt-capture-proto = { path = "../../capture-proto" }
+serde_json = "1.0"
+interprocess = "2.4"

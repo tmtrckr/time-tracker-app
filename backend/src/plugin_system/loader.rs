@@ -1,12 +1,52 @@
 //! Plugin Loader - dynamic library loading for plugins
 
+use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 use std::fs;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
-use libloading::Library;
-use crate::plugin_system::discovery::{PluginManifest, GitHubReleaseAsset};
+use libloading::{Library, Symbol};
+use time_tracker_plugin_sdk::abi::{self, PluginAbiFingerprintFn};
+use time_tracker_plugin_sdk::{Plugin, PluginCreateFn};
+use crate::plugin_system::discovery::{check_core_compat, PluginManifest, GitHubReleaseAsset};
+
+/// Subdirectory of the plugins directory where packages are verified before installation.
+/// Author directories cannot collide with it: normalized author names contain no '.'.
+const STAGING_DIR: &str = ".staging";
+
+/// Refuses a library not built against the same SDK ABI as this binary.
+/// Must run before any other symbol of the library is called.
+fn check_abi(lib: &Library, path: &Path) -> Result<(), String> {
+    let theirs = unsafe {
+        lib.get::<PluginAbiFingerprintFn>(abi::FINGERPRINT_SYMBOL)
+            .ok()
+            .map(|fingerprint| fingerprint())
+            .filter(|ptr| !ptr.is_null())
+            .map(|ptr| CStr::from_ptr(ptr))
+    };
+    match theirs {
+        None => Err(format!(
+            "Plugin {} was built with an incompatible SDK (no ABI fingerprint). Update or rebuild the plugin.",
+            path.display()
+        )),
+        Some(theirs) if theirs != abi::fingerprint() => Err(format!(
+            "Plugin {} is incompatible: plugin ABI '{}', app ABI '{}'. Update or rebuild the plugin.",
+            path.display(),
+            theirs.to_string_lossy(),
+            abi::fingerprint().to_string_lossy()
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// Loads a library and verifies its ABI; an incompatible one is unloaded again.
+fn open_library(path: &Path) -> Result<Library, String> {
+    let lib = unsafe { Library::new(path) }
+        .map_err(|e| format!("Failed to load plugin library {}: {}", path.display(), e))?;
+    check_abi(&lib, path)?;
+    Ok(lib)
+}
 
 /// Plugin loader for dynamic libraries
 pub struct PluginLoader {
@@ -49,22 +89,23 @@ impl PluginLoader {
         self.plugins_dir.join(normalized_author).join(plugin_id)
     }
 
-    /// Download and install plugin from GitHub release
+    /// Staging directory of a plugin. Rejects ids that could escape the staging root.
+    fn staging_dir(&self, plugin_id: &str) -> Result<PathBuf, String> {
+        if plugin_id.is_empty()
+            || !plugin_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(format!("Invalid plugin id: '{}'", plugin_id));
+        }
+        Ok(self.plugins_dir.join(STAGING_DIR).join(plugin_id))
+    }
+
+    /// Download a GitHub release and extract it into a staging directory, leaving any
+    /// installed version untouched. Follow with `verify_package` and `promote`.
     pub async fn install_from_release(
         &self,
-        author: &str,
         plugin_id: &str,
         asset: &GitHubReleaseAsset,
     ) -> Result<PathBuf, String> {
-        // Validate author is not empty
-        if author.is_empty() {
-            return Err("Plugin author is required".to_string());
-        }
-        
-        let plugin_dir = self.get_plugin_dir(author, plugin_id);
-        fs::create_dir_all(&plugin_dir)
-            .map_err(|e| format!("Failed to create plugin directory: {}", e))?;
-
         // Download asset
         let client = reqwest::Client::new();
         let response = client
@@ -82,26 +123,88 @@ impl PluginLoader {
             .await
             .map_err(|e| format!("Failed to read download: {}", e))?;
 
-        // Save to temporary file
-        let archive_path = plugin_dir.join(&asset.name);
-        let mut file = fs::File::create(&archive_path)
-            .map_err(|e| format!("Failed to create archive file: {}", e))?;
-        file.write_all(&bytes)
-            .map_err(|e| format!("Failed to write archive: {}", e))?;
+        let staging = self.staging_dir(plugin_id)?;
+        if staging.exists() {
+            fs::remove_dir_all(&staging)
+                .map_err(|e| format!("Failed to clear staging directory: {}", e))?;
+        }
+        fs::create_dir_all(&staging)
+            .map_err(|e| format!("Failed to create staging directory: {}", e))?;
 
-        // Extract archive
-        self.extract_archive(&archive_path, &plugin_dir)?;
+        let unpacked = (|| {
+            // Save to temporary file
+            let archive_path = staging.join(&asset.name);
+            let mut file = fs::File::create(&archive_path)
+                .map_err(|e| format!("Failed to create archive file: {}", e))?;
+            file.write_all(&bytes)
+                .map_err(|e| format!("Failed to write archive: {}", e))?;
+            drop(file);
 
-        // Remove archive file
-        fs::remove_file(&archive_path).ok();
+            self.extract_archive(&archive_path, &staging)?;
+            fs::remove_file(&archive_path).ok();
 
-        // Find manifest path
-        let manifest_path = plugin_dir.join("plugin.toml");
-        if !manifest_path.exists() {
-            return Err("plugin.toml not found in archive".to_string());
+            if !staging.join("plugin.toml").exists() {
+                return Err("plugin.toml not found in archive".to_string());
+            }
+            Ok(())
+        })();
+
+        if let Err(e) = unpacked {
+            fs::remove_dir_all(&staging).ok();
+            return Err(e);
+        }
+        Ok(staging)
+    }
+
+    /// Check that an unpacked package can be loaded by this core: manifest, core version
+    /// bounds and, if it has a backend, the library ABI. Runs no plugin code.
+    pub fn verify_package(&self, dir: &Path) -> Result<PluginManifest, String> {
+        let manifest = self.load_manifest(&dir.join("plugin.toml"))?;
+        self.validate_manifest(&manifest)?;
+        if let Some(backend) = &manifest.backend {
+            open_library(&self.find_library_file(dir, Some(&backend.library_name))?)?;
+        }
+        Ok(manifest)
+    }
+
+    /// Replace the installed version of a plugin with a verified staging directory and
+    /// return the manifest path. The staging directory is gone afterwards either way.
+    pub fn promote(&self, author: &str, plugin_id: &str, staging: &Path) -> Result<PathBuf, String> {
+        let result = self.swap_in(author, plugin_id, staging);
+        if result.is_err() {
+            fs::remove_dir_all(staging).ok();
+        }
+        result
+    }
+
+    fn swap_in(&self, author: &str, plugin_id: &str, staging: &Path) -> Result<PathBuf, String> {
+        let plugin_dir = self.get_plugin_dir(author, plugin_id);
+        let previous = staging.with_extension("previous");
+        if previous.exists() {
+            fs::remove_dir_all(&previous)
+                .map_err(|e| format!("Failed to remove old plugin backup: {}", e))?;
+        }
+        if let Some(parent) = plugin_dir.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create plugin directory: {}", e))?;
         }
 
-        Ok(manifest_path)
+        // Move the old version aside rather than deleting it, so a failure can restore it.
+        let replacing = plugin_dir.exists();
+        if replacing {
+            fs::rename(&plugin_dir, &previous)
+                .map_err(|e| format!("Failed to replace installed plugin: {}", e))?;
+        }
+        if let Err(e) = fs::rename(staging, &plugin_dir) {
+            if replacing {
+                fs::rename(&previous, &plugin_dir).ok();
+            }
+            return Err(format!("Failed to install plugin files: {}", e));
+        }
+        if replacing {
+            fs::remove_dir_all(&previous).ok();
+        }
+        Ok(plugin_dir.join("plugin.toml"))
     }
 
     /// Extract archive (zip or tar.gz)
@@ -185,7 +288,7 @@ impl PluginLoader {
             }
         }
 
-        Ok(())
+        check_core_compat(&manifest.plugin, env!("CARGO_PKG_VERSION"))
     }
 
     /// Uninstall plugin (remove directory)
@@ -285,85 +388,43 @@ impl PluginLoader {
         libs.map(|l| l.contains_key(plugin_id)).unwrap_or(false)
     }
 
-    /// Load a plugin dynamically from its installed directory
-    /// Returns the loaded plugin instance ready for initialization
+    /// Load a plugin dynamically from its installed directory.
+    /// Returns the plugin instance, ready for `activate`, and its manifest.
     pub fn load_dynamic_plugin(
         &self,
         author: &str,
         plugin_id: &str,
-    ) -> Result<Box<dyn time_tracker_plugin_sdk::Plugin>, String> {
-        use libloading::{Library, Symbol};
-        use time_tracker_plugin_sdk::PluginCreateFn;
-        
+    ) -> Result<(Box<dyn Plugin>, PluginManifest), String> {
         let plugin_dir = self.get_plugin_dir(author, plugin_id);
-        
-        // Try to load manifest to get library_name
-        let manifest_path = plugin_dir.join("plugin.toml");
-        let library_name_opt = if manifest_path.exists() {
-            match self.load_manifest(&manifest_path) {
-                Ok(manifest) => {
-                    manifest.backend.as_ref()
-                        .map(|b| b.library_name.clone())
-                }
-                Err(_) => None,
-            }
-        } else {
-            None
-        };
-        
-        // Find library file (try library_name first, then search by pattern)
-        let lib_path = match self.find_library_file(&plugin_dir, library_name_opt.as_deref()) {
-            Ok(path) => path,
-            Err(_) => {
-                // Fallback to old logic if no library found
-                let lib_name = if cfg!(target_os = "windows") {
-                    format!("{}.dll", plugin_id.replace("-", "_"))
-                } else if cfg!(target_os = "macos") {
-                    format!("lib{}.dylib", plugin_id.replace("-", "_"))
-                } else {
-                    format!("lib{}.so", plugin_id.replace("-", "_"))
-                };
-                let fallback_path = plugin_dir.join(&lib_name);
-                if fallback_path.exists() {
-                    fallback_path
-                } else {
-                    return Err(format!("Plugin library not found in: {}", plugin_dir.display()));
-                }
-            }
-        };
-        
-        // Load the library
-        unsafe {
-            let lib = Library::new(&lib_path)
-                .map_err(|e| format!("Failed to load plugin library {}: {}", lib_path.display(), e))?;
-            
-            // Resolve the _plugin_create symbol
+        let manifest = self.load_manifest(&plugin_dir.join("plugin.toml"))?;
+        self.validate_manifest(&manifest)?;
+
+        let library_name = manifest.backend.as_ref().map(|b| b.library_name.as_str());
+        let lib_path = self.find_library_file(&plugin_dir, library_name)?;
+        let lib = open_library(&lib_path)?;
+
+        // SAFETY: `open_library` verified that the library was built against our SDK ABI,
+        // so `_plugin_create` returns a `dyn Plugin` with the layout we expect.
+        let plugin = unsafe {
             let create_fn: Symbol<PluginCreateFn> = lib.get(b"_plugin_create")
                 .map_err(|e| format!("Failed to resolve _plugin_create symbol: {}", e))?;
-            
-            // Call the function to create the plugin instance
             let plugin_ptr = create_fn();
-            
             if plugin_ptr.is_null() {
                 return Err("Plugin creation function returned null pointer".to_string());
             }
-            
-            // Store the library handle to keep it loaded
-            // This ensures plugin symbols remain valid
-            // Map plugin_id to Library for later unloading
-            if let Ok(mut libs) = self.loaded_libraries.lock() {
+            Box::from_raw(plugin_ptr)
+        };
+
+        // Keep the library loaded as long as the plugin's symbols are in use
+        match self.loaded_libraries.lock() {
+            Ok(mut libs) => {
                 libs.insert(plugin_id.to_string(), lib);
-            } else {
-                // If we can't store it, leak it to prevent crashes
-                std::mem::forget(lib);
             }
-            
-            // Convert raw pointer to Box<dyn Plugin>
-            // Note: Box::from_raw is safe here because we're already in an unsafe block
-            let plugin = Box::from_raw(plugin_ptr);
-            
-            Ok(plugin)
+            // If we can't store it, leak it to prevent crashes
+            Err(_) => std::mem::forget(lib),
         }
+
+        Ok((plugin, manifest))
     }
     
     /// Validate plugin dependencies are satisfied
@@ -486,12 +547,12 @@ impl PluginLoader {
         Ok(result)
     }
     
-    /// Load all installed plugins from the plugins directory
-    /// Returns a vector of (plugin_id, plugin_instance) tuples
+    /// Load all installed plugins from the plugins directory, in dependency order.
+    /// A plugin that cannot be loaded is logged and skipped.
     pub fn load_all_installed_plugins(
         &self,
         db: &crate::database::Database,
-    ) -> Result<Vec<(String, Box<dyn time_tracker_plugin_sdk::Plugin>)>, String> {
+    ) -> Result<Vec<(String, Box<dyn Plugin>, PluginManifest)>, String> {
         let mut loaded_plugins = Vec::new();
         
         // Get list of installed plugins from database
@@ -562,8 +623,8 @@ impl PluginLoader {
             if let Some((author, _manifest_path)) = plugin_info.get(&plugin_id) {
                 // Try to load the plugin dynamically
                 match self.load_dynamic_plugin(author, &plugin_id) {
-                    Ok(plugin) => {
-                        loaded_plugins.push((plugin_id.clone(), plugin));
+                    Ok((plugin, manifest)) => {
+                        loaded_plugins.push((plugin_id.clone(), plugin, manifest));
                         eprintln!("Loaded dynamic plugin: {}", plugin_id);
                     }
                     Err(e) => {
@@ -575,5 +636,109 @@ impl PluginLoader {
         }
         
         Ok(loaded_plugins)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin_system::test_support::{
+        build_fixture, fingerprint_export, install_fixture, TempDir, ABORTING_CREATE,
+    };
+
+    /// Loading must fail before `_plugin_create`: the fixtures abort the process if called.
+    fn load_error(name: &str, source: &str) -> (String, PathBuf) {
+        let temp = TempDir::new(name);
+        let loader = PluginLoader::new(temp.path().to_path_buf());
+        let dll = install_fixture(&loader, "acme", name, source);
+        let error = loader
+            .load_dynamic_plugin("acme", name)
+            .err()
+            .expect("incompatible plugin was loaded");
+        assert!(!loader.is_plugin_loaded(name));
+        (error, dll)
+    }
+
+    #[test]
+    fn rejects_library_without_fingerprint() {
+        let (error, dll) = load_error("no-fingerprint", ABORTING_CREATE);
+        assert!(error.contains(&dll.display().to_string()), "{error}");
+        assert!(error.contains("Update or rebuild the plugin"), "{error}");
+    }
+
+    #[test]
+    fn rejects_mismatched_fingerprint() {
+        let source = format!("{ABORTING_CREATE}{}", fingerprint_export("abi=0;rustc 0.0.0;json=1"));
+        let (error, _) = load_error("wrong-fingerprint", &source);
+        assert!(error.contains("abi=0;rustc 0.0.0;json=1"), "{error}");
+        assert!(error.contains(abi::fingerprint().to_str().unwrap()), "{error}");
+    }
+
+    #[test]
+    fn accepts_matching_fingerprint() {
+        let temp = TempDir::new("matching-fingerprint");
+        let source = fingerprint_export(abi::fingerprint().to_str().unwrap());
+        let dll = build_fixture(temp.path(), &source);
+        open_library(&dll).unwrap();
+    }
+
+    #[test]
+    fn rejected_package_keeps_installed_files() {
+        let temp = TempDir::new("rejected-upgrade");
+        let loader = PluginLoader::new(temp.path().to_path_buf());
+        let installed = loader.get_plugin_dir("acme", "upgrade");
+        fs::create_dir_all(&installed).unwrap();
+        fs::write(installed.join("marker"), "old").unwrap();
+
+        let staging = loader.staging_dir("upgrade").unwrap();
+        let source = format!("{ABORTING_CREATE}{}", fingerprint_export("stale"));
+        crate::plugin_system::test_support::write_package(&staging, "upgrade", &source);
+
+        assert!(loader.verify_package(&staging).is_err());
+        assert_eq!(fs::read_to_string(installed.join("marker")).unwrap(), "old");
+    }
+
+    #[test]
+    fn promote_replaces_installed_version() {
+        let temp = TempDir::new("promote");
+        let loader = PluginLoader::new(temp.path().to_path_buf());
+        let installed = loader.get_plugin_dir("acme", "upgrade");
+        fs::create_dir_all(&installed).unwrap();
+        fs::write(installed.join("old-only"), "old").unwrap();
+        let staging = loader.staging_dir("upgrade").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("plugin.toml"), "new").unwrap();
+
+        let manifest = loader.promote("acme", "upgrade", &staging).unwrap();
+
+        assert_eq!(fs::read_to_string(manifest).unwrap(), "new");
+        assert!(!installed.join("old-only").exists());
+        assert!(!staging.exists());
+    }
+
+    #[test]
+    fn staging_rejects_path_like_ids() {
+        let temp = TempDir::new("staging-ids");
+        let loader = PluginLoader::new(temp.path().to_path_buf());
+        for id in ["", "..", "../x", "a/b", "a\\b"] {
+            assert!(loader.staging_dir(id).is_err(), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn load_all_skips_incompatible_plugins() {
+        let temp = TempDir::new("load-all");
+        let loader = PluginLoader::new(temp.path().join("plugins"));
+        let db = crate::database::Database::new(PathBuf::from(":memory:")).unwrap();
+        for name in ["stale-a", "stale-b"] {
+            install_fixture(&loader, "acme", name, ABORTING_CREATE);
+            let manifest = loader.get_manifest_path("acme", name).unwrap();
+            db.install_plugin_with_repo(
+                name, name, "1.0.0", None, None, manifest.to_str(), None, None, Some("acme"),
+            )
+            .unwrap();
+        }
+
+        assert!(loader.load_all_installed_plugins(&db).unwrap().is_empty());
     }
 }

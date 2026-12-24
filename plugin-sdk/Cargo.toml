@@ -12,4 +12,7 @@ readme = "README.md"
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# Exact pins + preserve_order: serde_json::Value crosses the plugin ABI and tauri enables
+# preserve_order in the host.
+serde_json = { version = "=1.0.149", features = ["preserve_order"] }
+indexmap = "=2.13.0"

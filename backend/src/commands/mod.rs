@@ -14,6 +14,8 @@
 //! - domains: Domain statistics commands
 //! - plugins: Plugin management commands
 //! - common: Shared types and utilities
+//! - capture: Transcription (capture) commands
+//! - agents: MCP access for agents
 
 pub mod activities;
 pub mod categories;
@@ -28,6 +30,8 @@ pub mod window;
 pub mod domains;
 pub mod plugins;
 pub mod common;
+pub mod capture;
+pub mod agents;
 
 // Re-export AppState and common types
 pub use common::AppState;
@@ -45,3 +49,5 @@ pub use export::*;
 pub use window::*;
 pub use domains::*;
 pub use plugins::*;
+pub use capture::*;
+pub use agents::*;

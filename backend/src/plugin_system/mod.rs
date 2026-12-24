@@ -13,6 +13,9 @@ pub mod extensions;
 pub mod api;
 pub mod discovery;
 pub mod loader;
+pub mod activate;
+#[cfg(test)]
+mod test_support;
 
 pub use registry::PluginRegistry;
 pub use extensions::ExtensionRegistry;

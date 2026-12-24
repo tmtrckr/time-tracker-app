@@ -8,6 +8,13 @@ on:
     paths:
       - 'frontend/**'
       - 'backend/**'
+      - 'capture-proto/**'
+      - 'plugin-sdk/**'
+      - 'sidecars/**'
+      - 'scripts/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.ts'
@@ -26,6 +33,13 @@ on:
     paths:
       - 'frontend/**'
       - 'backend/**'
+      - 'capture-proto/**'
+      - 'plugin-sdk/**'
+      - 'sidecars/**'
+      - 'scripts/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.ts'
@@ -106,3 +120,35 @@ jobs:
       - name: Test Rust build (Linux only)
         working-directory: backend
         run: cargo build --release
+
+  sidecars:
+    # Not default workspace members: they need ONNX Runtime and the platform's audio stack.
+    strategy:
+      fail-fast: false
+      matrix:
+        # tt-hear needs the glibc of ubuntu-24.04 (ONNX Runtime prebuilt).
+        platform: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+
+      - name: Install system dependencies (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
+      - name: Test sidecars
+        run: cargo test -p tt-hear -p tt-mcp
+
+      - name: Build sidecars
+        run: node scripts/build-sidecars.mjs

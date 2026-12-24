@@ -1,6 +1,6 @@
 # ⏱️ Time Tracker Application
 
-**Version**: [0.2.0](CHANGELOG.md#020---2025-01-27)
+**Version**: [0.5.1](CHANGELOG.md#051)
 
 A desktop application for automatic time tracking that shows where your work time goes, with smart handling of "idle" time.
 
@@ -76,6 +76,28 @@ The application supports keyboard shortcuts for quick navigation and actions:
 | Offline meetings not tracked | Quick entry from tray + calendar |
 | Thinking ≠ work | "Thinking mode" with one button |
 
+## Transcription and Agent Access
+
+Both are optional and **off by default**.
+
+- **[Transcription](docs/transcription.md)**: turns speech from your microphone and your computer's sound output into text, offline, next to your activity timeline. Speech counts as activity. Audio is not saved.
+- **[Agents (MCP)](docs/agents-mcp.md)**: the `tt-mcp` bridge lets an assistant on the same computer read your time data; transcripts and changes need their own switches.
+
+It records other people's speech and can show your data to agents: read **[Privacy](docs/privacy.md)** first.
+
+Limits: no Whisper models yet; no transcription on Intel Macs; macOS and Linux are unverified; latency is unmeasured.
+
+## Plugins
+
+The app can be extended with plugins (native library plus optional frontend bundle).
+
+**Upgrading to 0.5.0:** plugins built with an SDK older than 0.5.0 are rejected. Update them in the marketplace, or rebuild them against SDK 0.5.0.
+
+A plugin loads only if it was built with the same SDK ABI and Rust compiler as the app, and the app version is within the plugin's `min_core_version` / `max_core_version`.
+
+- [Plugin Development Guide](docs/PLUGIN_DEVELOPMENT.md): `export_plugin!`, [binary compatibility](docs/PLUGIN_DEVELOPMENT.md#binary-compatibility), [local SDK override](docs/PLUGIN_DEVELOPMENT.md#local-sdk-override)
+- [SDK Reference](docs/SDK_REFERENCE.md)
+
 ## Tech Stack
 
 - **Frontend**: React 18 + TypeScript + Tailwind CSS
@@ -96,7 +118,7 @@ The application supports keyboard shortcuts for quick navigation and actions:
 
 **For Building from Source**:
 - [Node.js](https://nodejs.org/) (v18+)
-- [Rust](https://www.rust-lang.org/tools/install) - Required for building the Tauri backend
+- [Rust](https://www.rust-lang.org/tools/install) - Required for building the Tauri backend. Install it through `rustup`: [`rust-toolchain.toml`](rust-toolchain.toml) pins the compiler version
 - **MSVC Build Tools** (Windows only) - Required for compiling Rust code on Windows
 - [Tauri Prerequisites](https://tauri.app/v1/guides/getting-started/prerequisites)
 
@@ -121,6 +143,14 @@ npm run tauri:dev
 # Build for production
 npm run tauri:build
 ```
+
+### Building the Sidecars
+
+Transcription (`tt-hear`) and the MCP bridge (`tt-mcp`) are separate programs that the app expects next to its own executable.
+
+- **Installer:** `npm run tauri:build` first runs `node scripts/build-sidecars.mjs`, which copies release builds to `backend/binaries/`, then bundles them using `backend/tauri.sidecar.conf.json`. A plain `tauri build` without that config leaves them out.
+- **Development:** `npm run tauri:dev` does not build them. Run `cargo build -p tt-hear -p tt-mcp` once, and again after changing them.
+- **Requirements:** building `tt-hear` downloads a prebuilt ONNX Runtime (none exists for Intel macOS, so the script fails there). Linux also needs `libasound2-dev` and `pkg-config`, and a recent glibc (Ubuntu 24.04 in CI).
 
 ### Troubleshooting Rust Installation
 
@@ -302,7 +332,7 @@ npm run tauri:build
 
 **Output Location**:
 - **Executable**: `backend/target/release/time-tracker-app.exe` (Windows)
-- **Installer**: `backend/target/release/bundle/msi/time-tracker-app_0.2.0_x64_en-US.msi`
+- **Installer**: `backend/target/release/bundle/msi/time-tracker-app_0.5.1_x64_en-US.msi`
 
 **Requirements**:
 - **Disk Space**: ~2-3GB for full build (includes dependencies)
@@ -439,6 +469,8 @@ The application uses SQLite with the following main tables:
 - **focus_sessions**: Pomodoro timer sessions (pomodoro_type, duration, project_id, task_id)
 - **goals**: Time goals (goal_type: daily/weekly/monthly, target_seconds, category_id, project_id)
 - **settings**: Application settings (idle threshold, polling interval, etc.)
+- **transcript_sessions**, **transcript_segments**: Transcribed speech
+- **mcp_audit**: Log of agent tool calls
 
 ### Database Indexes
 
@@ -764,6 +796,10 @@ All manual entries support:
   - iCal export for calendar integration
   - API for programmatic access
   - Automated exports (scheduled)
+
+## Third-Party Notices
+
+Credits and model licences for transcription and agent access: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 ## Special Thanks
 

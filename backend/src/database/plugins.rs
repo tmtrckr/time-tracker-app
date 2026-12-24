@@ -1,7 +1,155 @@
 //! Plugin management database operations
 
+use std::collections::HashSet;
 use super::common::Database;
-use rusqlite::{Result, params};
+use crate::plugin_system::extensions::{AutoTimestamp, ExtensionRegistry, SchemaChange, TableColumn};
+use rusqlite::{Connection, Result, params};
+
+/// Core tables that plugin columns may reference.
+const REFERENCEABLE_CORE_TABLES: &[&str] = &["categories", "activities", "manual_entries"];
+
+/// `CREATE TABLE` statement for a plugin table.
+///
+/// Foreign keys are emitted only towards core tables and `own_tables` (the plugin's own):
+/// with `foreign_keys=ON`, referencing the table of a plugin that is not installed would
+/// make every insert fail.
+pub(crate) fn create_table_sql(
+    table: &str,
+    columns: &[TableColumn],
+    own_tables: &HashSet<&str>,
+) -> String {
+    let column_defs: Vec<String> = columns
+        .iter()
+        .map(|col| {
+            let mut def = format!("{} {}", col.name, col.column_type);
+            let column_type = col.column_type.to_ascii_uppercase();
+
+            // The type may already spell out the key; SQLite rejects a second one.
+            if col.primary_key && !column_type.contains("PRIMARY KEY") {
+                def.push_str(" PRIMARY KEY");
+                if column_type.trim() == "INTEGER" {
+                    def.push_str(" AUTOINCREMENT");
+                }
+            }
+            if !col.nullable {
+                def.push_str(" NOT NULL");
+            }
+            if let Some(default_val) = &col.default {
+                def.push_str(&format!(" DEFAULT {}", default_val));
+            }
+            if let Some(fk) = &col.foreign_key {
+                let target = fk.table.as_str();
+                if REFERENCEABLE_CORE_TABLES.contains(&target) || own_tables.contains(target) {
+                    def.push_str(&format!(" REFERENCES {}({})", fk.table, fk.column));
+                }
+            }
+            def
+        })
+        .collect();
+
+    format!("CREATE TABLE IF NOT EXISTS {} ({})", table, column_defs.join(", "))
+}
+
+fn create_table(
+    conn: &Connection,
+    table: &str,
+    columns: &[TableColumn],
+    own_tables: &HashSet<&str>,
+) -> Result<(), String> {
+    let table_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
+            params![table],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if table_exists {
+        return Ok(());
+    }
+
+    conn.execute(&create_table_sql(table, columns, own_tables), [])
+        .map_err(|e| format!("Failed to create table {}: {}", table, e))?;
+
+    // Create indexes for foreign keys
+    for col in columns.iter().filter(|c| c.foreign_key.is_some()) {
+        let index_sql = format!(
+            "CREATE INDEX IF NOT EXISTS idx_{}_{} ON {}({})",
+            table, col.name, table, col.name
+        );
+        conn.execute(&index_sql, []).ok();
+    }
+
+    // Record auto-timestamp columns for this table
+    let timestamp_column = |kind: AutoTimestamp| {
+        columns
+            .iter()
+            .find(|c| c.auto_timestamp == Some(kind))
+            .map(|c| c.name.as_str())
+    };
+    let created_col = timestamp_column(AutoTimestamp::Created);
+    let updated_col = timestamp_column(AutoTimestamp::Updated);
+    if created_col.is_some() || updated_col.is_some() {
+        conn.execute(
+            "INSERT OR REPLACE INTO plugin_auto_timestamps (table_name, created_at_col, updated_at_col) VALUES (?, ?, ?)",
+            params![table, created_col, updated_col],
+        )
+        .map_err(|e| format!("Failed to record timestamps of {}: {}", table, e))?;
+    }
+    Ok(())
+}
+
+/// Applies an AddColumn, AddIndex or AddForeignKey change.
+fn alter_schema(conn: &Connection, change: &SchemaChange) -> Result<(), String> {
+    match change {
+        SchemaChange::CreateTable { .. } => {}
+        SchemaChange::AddColumn { table, column, column_type, default, foreign_key } => {
+            // Check if column already exists
+            let column_exists: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = ?)",
+                    params![table, column],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+
+            if !column_exists {
+                let mut sql = format!("ALTER TABLE {} ADD COLUMN {} {}", table, column, column_type);
+                if let Some(default_val) = default {
+                    sql.push_str(&format!(" DEFAULT {}", default_val));
+                }
+                conn.execute(&sql, [])
+                    .map_err(|e| format!("Failed to add column {} to {}: {}", column, table, e))?;
+
+                // SQLite cannot add a foreign key via ADD COLUMN; index the column instead
+                if foreign_key.is_some() {
+                    let index_sql = format!(
+                        "CREATE INDEX IF NOT EXISTS idx_{}_{} ON {}({})",
+                        table, column, table, column
+                    );
+                    conn.execute(&index_sql, []).ok();
+                }
+            }
+        }
+        SchemaChange::AddIndex { table, index, columns } => {
+            let sql = format!(
+                "CREATE INDEX IF NOT EXISTS {} ON {}({})",
+                index, table, columns.join(", ")
+            );
+            conn.execute(&sql, [])
+                .map_err(|e| format!("Failed to create index {}: {}", index, e))?;
+        }
+        SchemaChange::AddForeignKey { table, column, .. } => {
+            // SQLite doesn't support adding foreign keys after table creation
+            // We'll just create an index for performance
+            let sql = format!(
+                "CREATE INDEX IF NOT EXISTS idx_{}_{}_fk ON {}({})",
+                table, column, table, column
+            );
+            conn.execute(&sql, []).ok();
+        }
+    }
+    Ok(())
+}
 
 impl Database {
     /// Check if a plugin is installed
@@ -116,174 +264,149 @@ impl Database {
         Ok(plugins)
     }
 
-    /// Apply plugin extensions to database schema
-    pub fn apply_plugin_extensions(&self, extension_registry: &crate::plugin_system::extensions::ExtensionRegistry) -> Result<(), String> {
-        use crate::plugin_system::extensions::{EntityType, SchemaChange, AutoTimestamp};
-        
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to start transaction: {}", e))?;
-        
-        // First, handle CreateTable operations (these can create new tables)
-        // We need to collect all CreateTable operations first
-        let mut tables_to_create: std::collections::HashSet<String> = std::collections::HashSet::new();
-        
-        for entity_type in [EntityType::Activity, EntityType::ManualEntry, EntityType::Category] {
-            let extensions = extension_registry.get_schema_extensions(entity_type);
-            for extension in extensions {
-                for schema_change in &extension.schema_changes {
-                    if let SchemaChange::CreateTable { table, .. } = schema_change {
-                        tables_to_create.insert(table.clone());
-                    }
-                }
-            }
-        }
-        
-        // Apply CreateTable operations
-        for entity_type in [EntityType::Activity, EntityType::ManualEntry, EntityType::Category] {
-            let extensions = extension_registry.get_schema_extensions(entity_type);
-            for extension in extensions {
-                for schema_change in &extension.schema_changes {
-                    if let SchemaChange::CreateTable { table, columns } = schema_change {
-                        // Check if table already exists
-                        let table_exists: bool = tx.query_row(
-                            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
-                            params![table],
-                            |row| row.get(0),
-                        ).unwrap_or(false);
-                        
-                        if !table_exists {
-                            // Build CREATE TABLE SQL
-                            let mut column_defs = Vec::new();
-                            let mut indexes = Vec::new();
-                            
-                            for col in columns {
-                                let mut col_def = format!("{} {}", col.name, col.column_type);
-                                
-                                if col.primary_key {
-                                    col_def.push_str(" PRIMARY KEY AUTOINCREMENT");
-                                }
-                                
-                                if !col.nullable {
-                                    col_def.push_str(" NOT NULL");
-                                }
-                                
-                                if let Some(default_val) = &col.default {
-                                    col_def.push_str(&format!(" DEFAULT {}", default_val));
-                                }
-                                
-                                if let Some(fk) = &col.foreign_key {
-                                    col_def.push_str(&format!(" REFERENCES {}({})", fk.table, fk.column));
-                                }
-                                
-                                column_defs.push(col_def);
-                                
-                                // Track foreign keys for index creation
-                                if col.foreign_key.is_some() {
-                                    indexes.push(format!("CREATE INDEX IF NOT EXISTS idx_{}_{} ON {}({})", 
-                                        table, col.name, table, col.name));
-                                }
-                            }
-                            
-                            let create_sql = format!(
-                                "CREATE TABLE IF NOT EXISTS {} ({})",
-                                table,
-                                column_defs.join(", ")
-                            );
-                            
-                            tx.execute(&create_sql, [])
-                                .map_err(|e| format!("Failed to create table {}: {}", table, e))?;
-                            
-                            // Create indexes for foreign keys
-                            for index_sql in indexes {
-                                tx.execute(&index_sql, []).ok();
-                            }
+    /// Apply the schema changes one plugin registered, in a transaction of its own.
+    pub fn apply_plugin_schema(
+        &self,
+        registry: &ExtensionRegistry,
+        plugin_id: &str,
+    ) -> Result<(), String> {
+        let changes = registry.schema_changes_for(plugin_id);
+        let own_tables: HashSet<&str> = changes
+            .iter()
+            .filter_map(|change| match change {
+                SchemaChange::CreateTable { table, .. } => Some(table.as_str()),
+                _ => None,
+            })
+            .collect();
 
-                            // Record auto-timestamp columns for this table
-                            let created_col: Option<String> = columns
-                                .iter()
-                                .find(|c| c.auto_timestamp.as_ref() == Some(&AutoTimestamp::Created))
-                                .map(|c| c.name.clone());
-                            let updated_col: Option<String> = columns
-                                .iter()
-                                .find(|c| c.auto_timestamp.as_ref() == Some(&AutoTimestamp::Updated))
-                                .map(|c| c.name.clone());
-                            if created_col.is_some() || updated_col.is_some() {
-                                let _ = tx.execute(
-                                    "INSERT OR REPLACE INTO plugin_auto_timestamps (table_name, created_at_col, updated_at_col) VALUES (?, ?, ?)",
-                                    params![table, created_col, updated_col],
-                                );
-                            }
-                        }
-                    }
+        let apply = || -> Result<(), String> {
+            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let tx = conn
+                .unchecked_transaction()
+                .map_err(|e| format!("Failed to start transaction: {}", e))?;
+
+            // Tables first: the other changes may target them
+            for change in &changes {
+                if let SchemaChange::CreateTable { table, columns } = change {
+                    create_table(&tx, table, columns, &own_tables)?;
                 }
             }
-        }
-        
-        // Apply schema extensions for all entity types (AddColumn, AddIndex, AddForeignKey)
-        for entity_type in [EntityType::Activity, EntityType::ManualEntry, EntityType::Category] {
-            let extensions = extension_registry.get_schema_extensions(entity_type);
-            
-            for extension in extensions {
-                for schema_change in &extension.schema_changes {
-                    match schema_change {
-                        SchemaChange::CreateTable { .. } => {
-                            // Already handled above, skip
-                            continue;
-                        }
-                        SchemaChange::AddColumn { table, column, column_type, default, foreign_key } => {
-                            // Check if column already exists
-                            let column_exists: bool = tx.query_row(
-                                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = ?)",
-                                params![table, column],
-                                |row| row.get(0),
-                            ).unwrap_or(false);
-                            
-                            if !column_exists {
-                                let mut sql = format!("ALTER TABLE {} ADD COLUMN {} {}", table, column, column_type);
-                                
-                                if let Some(default_val) = default {
-                                    sql.push_str(&format!(" DEFAULT {}", default_val));
-                                }
-                                
-                                tx.execute(&sql, [])
-                                    .map_err(|e| format!("Failed to add column {} to {}: {}", column, table, e))?;
-                                
-                                // Add foreign key constraint if specified
-                                if foreign_key.is_some() {
-                                    // SQLite doesn't support adding foreign keys via ALTER TABLE ADD COLUMN
-                                    // Foreign keys are checked at runtime if foreign keys are enabled
-                                    // We'll create an index for performance
-                                    let index_name = format!("idx_{}_{}", table, column);
-                                    let index_sql = format!(
-                                        "CREATE INDEX IF NOT EXISTS {} ON {}({})",
-                                        index_name, table, column
-                                    );
-                                    tx.execute(&index_sql, []).ok();
-                                }
-                            }
-                        }
-                        SchemaChange::AddIndex { table, index, columns } => {
-                            let columns_str = columns.join(", ");
-                            let sql = format!("CREATE INDEX IF NOT EXISTS {} ON {}({})", index, table, columns_str);
-                            tx.execute(&sql, [])
-                                .map_err(|e| format!("Failed to create index {}: {}", index, e))?;
-                        }
-                        SchemaChange::AddForeignKey { table, column, foreign_table: _, foreign_column: _ } => {
-                            // SQLite doesn't support adding foreign keys after table creation
-                            // We'll just create an index for performance
-                            let index_name = format!("idx_{}_{}_fk", table, column);
-                            let sql = format!(
-                                "CREATE INDEX IF NOT EXISTS {} ON {}({})",
-                                index_name, table, column
-                            );
-                            tx.execute(&sql, []).ok();
-                        }
-                    }
-                }
+            for change in &changes {
+                alter_schema(&tx, change)?;
             }
+
+            tx.commit().map_err(|e| format!("Failed to commit transaction: {}", e))
+        };
+        apply().map_err(|e| format!("Plugin {}: {}", plugin_id, e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin_system::extensions::{EntityType, Extension, ExtensionType, ForeignKey};
+    use std::path::PathBuf;
+
+    fn column(name: &str, column_type: &str) -> TableColumn {
+        TableColumn {
+            name: name.to_string(),
+            column_type: column_type.to_string(),
+            primary_key: false,
+            nullable: true,
+            default: None,
+            foreign_key: None,
+            auto_timestamp: None,
         }
-        
-        tx.commit().map_err(|e| format!("Failed to commit transaction: {}", e))?;
-        Ok(())
+    }
+
+    fn references(name: &str, table: &str) -> TableColumn {
+        TableColumn {
+            foreign_key: Some(ForeignKey { table: table.to_string(), column: "id".to_string() }),
+            ..column(name, "INTEGER")
+        }
+    }
+
+    /// The shape the Goals and Pomodoro plugins declare.
+    fn goals_columns() -> Vec<TableColumn> {
+        vec![
+            TableColumn {
+                primary_key: true,
+                nullable: false,
+                ..column("id", "INTEGER PRIMARY KEY AUTOINCREMENT")
+            },
+            TableColumn { nullable: false, ..column("goal_type", "TEXT") },
+            TableColumn {
+                default: Some("TRUE".to_string()),
+                ..column("active", "BOOLEAN DEFAULT TRUE")
+            },
+            references("category_id", "categories"),
+            references("project_id", "projects"),
+        ]
+    }
+
+    fn register(registry: &ExtensionRegistry, plugin_id: &str, table: &str, columns: Vec<TableColumn>) {
+        registry
+            .register(Extension {
+                plugin_id: plugin_id.to_string(),
+                entity_type: EntityType::Activity,
+                extension_type: ExtensionType::DatabaseSchema,
+                schema_changes: vec![SchemaChange::CreateTable { table: table.to_string(), columns }],
+                model_fields: vec![],
+                hook: None,
+                query_filters: vec![],
+            })
+            .unwrap();
+    }
+
+    fn database() -> Database {
+        Database::new(PathBuf::from(":memory:")).unwrap()
+    }
+
+    fn execute(db: &Database, sql: &str) -> rusqlite::Result<usize> {
+        db.conn.lock().unwrap().execute(sql, [])
+    }
+
+    #[test]
+    fn duplicate_primary_key_ddl_executes() {
+        let db = database();
+        execute(&db, &create_table_sql("goals", &goals_columns(), &HashSet::new())).unwrap();
+
+        let plain = vec![
+            TableColumn { primary_key: true, ..column("id", "INTEGER") },
+            column("note", "TEXT"),
+        ];
+        let sql = create_table_sql("notes", &plain, &HashSet::new());
+        assert_eq!(sql.matches("PRIMARY KEY").count(), 1, "{sql}");
+        execute(&db, &sql).unwrap();
+        execute(&db, "INSERT INTO notes (note) VALUES ('a')").unwrap();
+        execute(&db, "INSERT INTO notes (note) VALUES ('b')").unwrap();
+        assert_eq!(db.conn.lock().unwrap().last_insert_rowid(), 2);
+    }
+
+    #[test]
+    fn missing_fk_target_is_omitted() {
+        let db = database();
+        let registry = ExtensionRegistry::new();
+        register(&registry, "goals-plugin", "goals", goals_columns());
+
+        db.apply_plugin_schema(&registry, "goals-plugin").unwrap();
+
+        execute(&db, "INSERT INTO goals (goal_type, project_id) VALUES ('daily', 42)").unwrap();
+        // The core reference is still enforced.
+        assert!(execute(&db, "INSERT INTO goals (goal_type, category_id) VALUES ('daily', 999999)").is_err());
+    }
+
+    #[test]
+    fn one_plugin_failure_does_not_block_others() {
+        let db = database();
+        let registry = ExtensionRegistry::new();
+        register(&registry, "broken-plugin", "broken", vec![column("id", "INTEGER, ,")]);
+        register(&registry, "good-plugin", "good", vec![column("id", "INTEGER")]);
+
+        let error = db.apply_plugin_schema(&registry, "broken-plugin").unwrap_err();
+        assert!(error.contains("broken-plugin"), "{error}");
+        db.apply_plugin_schema(&registry, "good-plugin").unwrap();
+
+        execute(&db, "INSERT INTO good (id) VALUES (1)").unwrap();
     }
 }

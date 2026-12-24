@@ -90,6 +90,39 @@ pub struct FrontendSection {
     pub components: Option<Vec<String>>,
 }
 
+/// Checks the manifest's inclusive `min_core_version` / `max_core_version` bounds against
+/// `core`. An absent or empty bound does not constrain; an unparsable one is an error.
+pub fn check_core_compat(plugin: &PluginManifestSection, core: &str) -> Result<(), String> {
+    let core_version = semver::Version::parse(core)
+        .map_err(|e| format!("Invalid core version '{core}': {e}"))?;
+    let bound = |field: &str, value: &Option<String>| -> Result<Option<semver::Version>, String> {
+        match value.as_deref() {
+            None | Some("") => Ok(None),
+            Some(v) => semver::Version::parse(v)
+                .map(Some)
+                .map_err(|_| format!("Plugin {}: invalid {field} '{v}'", plugin.name)),
+        }
+    };
+
+    if let Some(min) = bound("min_core_version", &plugin.min_core_version)? {
+        if core_version.cmp_precedence(&min).is_lt() {
+            return Err(format!(
+                "Plugin {} requires Time Tracker >= {min}, this is {core}",
+                plugin.name
+            ));
+        }
+    }
+    if let Some(max) = bound("max_core_version", &plugin.max_core_version)? {
+        if core_version.cmp_precedence(&max).is_gt() {
+            return Err(format!(
+                "Plugin {} requires Time Tracker <= {max}, this is {core}",
+                plugin.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// GitHub Release asset
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubReleaseAsset {
@@ -318,6 +351,38 @@ impl PluginDiscovery {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn core_compat_bounds() {
+        let check = |min: Option<&str>, max: Option<&str>, core: &str| {
+            let manifest: PluginManifest = toml::from_str(
+                "[plugin]\nname='p'\nversion='1.0.0'\nauthor='a'\ndescription=''",
+            )
+            .unwrap();
+            let mut plugin = manifest.plugin;
+            plugin.min_core_version = min.map(String::from);
+            plugin.max_core_version = max.map(String::from);
+            check_core_compat(&plugin, core)
+        };
+
+        assert!(check(Some("0.5.0"), Some("0.5.0"), "0.5.0").is_ok());
+        assert!(check(None, None, "0.5.0").is_ok());
+        assert!(check(Some(""), Some(""), "0.5.0").is_ok());
+
+        let below = check(Some("0.6.0"), None, "0.5.0").unwrap_err();
+        assert!(below.contains("0.6.0") && below.contains("0.5.0"), "{below}");
+        let above = check(None, Some("0.4.9"), "0.5.0").unwrap_err();
+        assert!(above.contains("0.4.9") && above.contains("0.5.0"), "{above}");
+
+        assert!(check(Some("0.5"), None, "0.5.0").is_err());
+        assert!(check(None, Some("latest"), "0.5.0").is_err());
+
+        // A pre-release precedes its release.
+        assert!(check(Some("0.5.0"), None, "0.5.0-beta").is_err());
+        assert!(check(None, Some("0.5.0"), "0.5.0-beta").is_ok());
+        // Build metadata does not count.
+        assert!(check(None, Some("0.5.0"), "0.5.0+build.7").is_ok());
+    }
 
     #[test]
     fn test_parse_github_url() {

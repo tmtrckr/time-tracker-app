@@ -32,7 +32,15 @@ pub fn get_setting(state: State<'_, AppState>, key: String) -> Result<Option<Str
 /// Set setting value
 #[tauri::command]
 pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
+    if is_guarded(&key) {
+        return Err(format!("{key} is changed only through its own command"));
+    }
     state.db.set_setting(&key, &value).map_err(|e| e.to_string())
+}
+
+/// Consent, capture and agent access must not be reachable through the generic setter.
+fn is_guarded(key: &str) -> bool {
+    key.starts_with("capture_") || key.starts_with("mcp_")
 }
 
 /// Get all settings
@@ -176,4 +184,15 @@ pub fn is_autostart_enabled(_app: AppHandle) -> Result<bool, String> {
     let app_path = std::env::current_exe().map_err(|e| format!("Failed to get app path: {}", e))?;
     let autostart_manager = crate::autostart::AutostartManager::new(app_name, app_path);
     autostart_manager.is_enabled().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_and_agent_keys_are_guarded() {
+        assert!(is_guarded("capture_consent_at") && is_guarded("mcp_write"));
+        assert!(!is_guarded("minimize_to_tray"));
+    }
 }

@@ -229,8 +229,43 @@ jobs:
         run: |
           echo "Tag v${{ steps.get_version.outputs.version }} already exists. Skipping release creation."
 
-  build-release:
+  linux-sidecars:
+    # The bundle job runs on ubuntu-22.04 for an older glibc; tt-hear needs the one of ubuntu-24.04.
     needs: prepare-release
+    if: needs.prepare-release.outputs.skip == 'false' && needs.prepare-release.outputs.tag_exists == 'false'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
+      - name: Update workspace version in Cargo.toml
+        run: sed -i "s/^version = \".*\"/version = \"${{ needs.prepare-release.outputs.version }}\"/" Cargo.toml
+
+      - name: Build sidecars
+        run: node scripts/build-sidecars.mjs
+
+      - name: Upload sidecars
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sidecars
+          path: backend/binaries/
+          if-no-files-found: error
+
+  build-release:
+    needs: [prepare-release, linux-sidecars]
     if: needs.prepare-release.outputs.skip == 'false' && needs.prepare-release.outputs.tag_exists == 'false'
     strategy:
       fail-fast: false
@@ -331,12 +366,29 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Build sidecars
+        if: matrix.platform != 'ubuntu-22.04'
+        run: node scripts/build-sidecars.mjs
+
+      - name: Download Linux sidecars
+        if: matrix.platform == 'ubuntu-22.04'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-sidecars
+          path: backend/binaries
+
+      # Artifacts do not keep the executable bit.
+      - name: Make Linux sidecars executable
+        if: matrix.platform == 'ubuntu-22.04'
+        run: chmod +x backend/binaries/*
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: backend
+          args: --config tauri.sidecar.conf.json
           tagName: v${{ needs.prepare-release.outputs.version }}
           releaseName: "Time Tracker v${{ needs.prepare-release.outputs.version }}"
           releaseBody: |

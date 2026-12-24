@@ -2,10 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod capture;
 mod commands;
 mod database;
 mod idle;
+mod mcp;
 mod plugin_system;
+mod speech;
 mod tracker;
 mod tray;
 mod window;
@@ -16,6 +19,13 @@ use plugin_system::{PluginRegistry, ExtensionRegistry};
 use plugin_system::loader::PluginLoader;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
+
+/// Registers what the `capture_*` and `agents_*` commands take as `State`. Tauri looks state up by type, so a
+/// mismatch compiles and then panics on the first call.
+fn manage_services<R: tauri::Runtime>(app: &impl Manager<R>, capture: Arc<capture::Manager>, server: Arc<mcp::Server>) {
+    app.manage(capture);
+    app.manage(server);
+}
 
 fn main() {
     // Get data directory
@@ -48,9 +58,12 @@ fn main() {
         plugin_loader: Some(Arc::clone(&plugin_loader_arc)),
     };
 
+    let tray_state = Arc::new(tray::TrayState::default());
+
     // Build Tauri application
     tauri::Builder::default()
         .manage(app_state)
+        .manage(Arc::clone(&tray_state))
         .system_tray(tray::create_tray())
         .on_system_tray_event(|app, event| {
             tray::handle_tray_event(app, event);
@@ -70,6 +83,11 @@ fn main() {
                         }
                     }
                     
+                    // The app is closing: stop listening first
+                    if let Some(capture) = event.window().try_state::<Arc<capture::Manager>>() {
+                        capture.shutdown();
+                    }
+
                     // Stop tracker before closing
                     if let Ok(Some(tracker)) = state.tracker.lock().map(|t| t.clone()) {
                         tracker.stop();
@@ -150,6 +168,30 @@ fn main() {
             commands::get_plugins_directory,
             commands::check_plugin_installed,
             commands::get_plugin_manifest_path,
+            // Capture commands
+            commands::capture_get_state,
+            commands::capture_accept_consent,
+            commands::capture_set_enabled,
+            commands::capture_get_config,
+            commands::capture_set_config,
+            commands::capture_list_devices,
+            commands::capture_list_models,
+            commands::capture_select_model,
+            commands::capture_download_model,
+            commands::capture_cancel_download,
+            commands::capture_delete_model,
+            commands::capture_add_custom_model,
+            commands::capture_get_transcripts,
+            commands::capture_transcript_counts,
+            commands::capture_delete_session,
+            commands::capture_delete_all,
+            // Agent (MCP) commands
+            commands::agents_get_config,
+            commands::agents_set_config,
+            commands::agents_rotate_token,
+            commands::agents_setup_info,
+            commands::agents_test_connection,
+            commands::agents_get_audit,
         ])
         .setup(move |app| {
             let app_handle = app.handle();
@@ -157,7 +199,12 @@ fn main() {
 
             // Start the tracker in a background thread (extension_registry for plugin data hooks)
             let extension_registry_for_tracker = app.state::<commands::AppState>().extension_registry.clone();
-            let tracker = Arc::new(tracker::Tracker::new(Arc::clone(&db_clone), extension_registry_for_tracker));
+            let speech = Arc::new(speech::SpeechSignal::default());
+            let tracker = Arc::new(tracker::Tracker::new(
+                Arc::clone(&db_clone),
+                extension_registry_for_tracker,
+                Arc::clone(&speech),
+            ));
             
             // Load settings from database and apply to tracker
             if let Ok(settings) = db_clone.get_all_settings() {
@@ -196,6 +243,34 @@ fn main() {
                 }
             });
 
+            // Capture, and the MCP server that only its owner runs
+            let events = app_handle.clone();
+            let emit: capture::Emit = Arc::new(move |event, payload| {
+                if event == "capture-state" {
+                    tray::set_listening(&events, tray::listening_label(&payload));
+                }
+                events.emit_all(event, payload).ok();
+            });
+            let capture = capture::Manager::spawn(capture::Deps {
+                db: Arc::clone(&db_clone),
+                tracker: Arc::clone(&tracker),
+                speech,
+                data_dir: data_dir.clone(),
+                emit: Arc::clone(&emit),
+                launch: capture::tt_hear_launch(data_dir.clone()),
+            })?;
+            let server = mcp::Server::new(mcp::Deps {
+                db: Arc::clone(&db_clone),
+                tracker: Arc::clone(&tracker),
+                capture: Arc::clone(&capture),
+                data_dir: data_dir.clone(),
+                emit,
+            });
+            if let Err(e) = server.apply() {
+                eprintln!("Warning: MCP server not started: {}", e);
+            }
+            manage_services(app, capture, Arc::new(server));
+
             // Load plugins asynchronously in background thread (non-blocking)
             let app_state = app.state::<commands::AppState>();
             if let (Some(plugin_registry), Some(extension_registry), Some(plugin_loader)) = (
@@ -214,58 +289,19 @@ fn main() {
                     // Load and initialize all installed plugins dynamically
                     match plugin_loader_for_loading.load_all_installed_plugins(&db_for_plugins) {
                         Ok(dynamic_plugins) => {
-                            use plugin_system::api::PluginAPI;
-                            use time_tracker_plugin_sdk::PluginAPIInterface;
-
-                            // First pass: Load manifests and register exposed tables
-                            let installed_plugins = db_for_plugins.get_installed_plugins()
-                                .unwrap_or_default();
-                            
-                            for (plugin_id, _name, _version, _description, _repo_url, manifest_path, _frontend_entry, _frontend_components, _author, enabled) in installed_plugins {
-                                if !enabled {
-                                    continue;
-                                }
-                                
-                                if let Some(manifest_path_str) = manifest_path {
-                                    let manifest_path_buf = std::path::PathBuf::from(manifest_path_str);
-                                    if let Ok(manifest) = plugin_loader_for_loading.load_manifest(&manifest_path_buf) {
-                                        if let Some(ref exposed_tables) = manifest.plugin.exposed_tables {
-                                            if let Err(e) = extension_registry_for_loading.register_exposed_tables(&plugin_id, exposed_tables) {
-                                                eprintln!("Warning: Failed to register exposed tables for plugin {}: {}", plugin_id, e);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Second pass: Initialize plugins
-                            for (plugin_id, mut plugin) in dynamic_plugins {
-                                let api = PluginAPI::new(
-                                    Arc::clone(&db_for_plugins),
-                                    Arc::clone(&extension_registry_for_loading),
-                                    plugin_id.clone(),
-                                );
-                                match plugin.initialize(&api as &dyn PluginAPIInterface) {
-                                    Ok(()) => {
-                                        if let Err(e) =
-                                            plugin_registry_for_loading.register(plugin)
-                                        {
-                                            eprintln!(
-                                                "Warning: Failed to register dynamic plugin {}: {}",
-                                                plugin_id, e
-                                            );
-                                        } else {
-                                            eprintln!(
-                                                "Initialized and registered dynamic plugin: {}",
-                                                plugin_id
-                                            );
-                                        }
-                                    }
+                            for (plugin_id, plugin, manifest) in dynamic_plugins {
+                                match plugin_system::activate::activate(
+                                    &db_for_plugins,
+                                    &extension_registry_for_loading,
+                                    &plugin_registry_for_loading,
+                                    &plugin_id,
+                                    plugin,
+                                    manifest.plugin.exposed_tables.as_deref().unwrap_or_default(),
+                                ) {
+                                    Ok(()) => eprintln!("Initialized and registered dynamic plugin: {}", plugin_id),
                                     Err(e) => {
-                                        eprintln!(
-                                            "Warning: Failed to initialize dynamic plugin {}: {}",
-                                            plugin_id, e
-                                        );
+                                        eprintln!("Warning: {}", e);
+                                        plugin_loader_for_loading.unload_plugin_library(&plugin_id).ok();
                                     }
                                 }
                             }
@@ -273,13 +309,6 @@ fn main() {
                         Err(e) => {
                             eprintln!("Warning: Failed to load dynamic plugins: {}", e);
                         }
-                    }
-
-                    // Apply plugin extensions to database schema
-                    if let Err(e) = db_for_plugins
-                        .apply_plugin_extensions(&extension_registry_for_loading)
-                    {
-                        eprintln!("Warning: Failed to apply plugin extensions: {}", e);
                     }
 
                     eprintln!("Plugin loading completed");
@@ -304,4 +333,39 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_and_agent_commands_find_their_state() {
+        let data_dir = std::env::temp_dir().join(format!("tt-state-{}", std::process::id()));
+        let db = Arc::new(Database::new(data_dir.join("data.db")).unwrap());
+        let speech = Arc::new(speech::SpeechSignal::default());
+        let tracker = Arc::new(tracker::Tracker::new(db.clone(), None, speech.clone()));
+        let emit: capture::Emit = Arc::new(|_, _| {});
+        let capture = capture::Manager::spawn(capture::Deps {
+            db: db.clone(),
+            tracker: tracker.clone(),
+            speech,
+            data_dir: data_dir.clone(),
+            emit: emit.clone(),
+            launch: capture::tt_hear_launch(data_dir.clone()),
+        })
+        .unwrap();
+        let server = mcp::Server::new(mcp::Deps { db, tracker, capture: capture.clone(), data_dir: data_dir.clone(), emit });
+
+        let app = tauri::test::mock_app();
+        manage_services(&app, capture.clone(), Arc::new(server));
+
+        // `state()` infers the type each command asks for and panics if nothing of that type is managed.
+        assert!(!commands::capture::capture_get_state(app.state()).enabled);
+        assert!(!commands::agents::agents_get_config(app.state()).unwrap().listening);
+
+        capture.shutdown();
+        drop(app);
+        std::fs::remove_dir_all(&data_dir).ok();
+    }
 }

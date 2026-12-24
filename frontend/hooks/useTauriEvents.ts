@@ -2,8 +2,9 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useStore, type View } from '../store';
 import { showSuccess, handleApiError } from '../utils/toast';
+import { useTauriListen } from './useTauriListen';
 
-const VALID_VIEWS: View[] = ['dashboard', 'history', 'reports', 'settings', 'marketplace'];
+const VALID_VIEWS: View[] = ['dashboard', 'history', 'transcripts', 'reports', 'settings', 'marketplace'];
 
 interface UseTauriEventsOptions {
   onIdleReturn?: (durationSeconds: number, startedAt: number) => void;
@@ -23,6 +24,11 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
     onStartThinkingMode,
     onTogglePause,
   } = options;
+
+  // Sent when an agent pauses or resumes tracking.
+  useTauriListen<{ isPaused: boolean }>('tracking-changed', ({ isPaused }) => {
+    useStore.getState().setIsTrackingPaused(isPaused);
+  });
 
   useEffect(() => {
     let unlistenIdleReturn: (() => void) | undefined;

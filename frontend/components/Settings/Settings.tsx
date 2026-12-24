@@ -1,21 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { useStore } from '../../store';
+import { useStore, type SettingsTab as StoreSettingsTab } from '../../store';
 import { Settings as SettingsType } from '../../types';
 import { usePluginFrontend } from '../../hooks/usePluginFrontend';
-import { Settings as SettingsIcon, Tag, FileText, Info } from 'lucide-react';
+import { Settings as SettingsIcon, Tag, FileText, Info, Mic, Bot } from 'lucide-react';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
 import type { PluginSettingsTab } from '../../types/pluginFrontend';
 import { GeneralSettings } from './GeneralSettings';
 import { CategoriesSettings } from './CategoriesSettings';
 import { RulesSettings } from './RulesSettings';
 import { AboutSettings } from './AboutSettings';
+import { TranscriptionSettings } from './TranscriptionSettings';
+import { AgentsSettings } from './AgentsSettings';
 import { useSettingsSave } from './useSettingsSave';
 
 interface SettingsProps {
   onClose?: () => void;
 }
 
-type SettingsTab = 'general' | 'categories' | 'rules' | 'about' | string;
+type SettingsTab = StoreSettingsTab | string;
+
+const tabs = [
+  { id: 'general', label: 'General', icon: SettingsIcon },
+  { id: 'categories', label: 'Categories', icon: Tag },
+  { id: 'rules', label: 'Rules', icon: FileText },
+  { id: 'transcription', label: 'Transcription', icon: Mic },
+  { id: 'agents', label: 'Agents', icon: Bot },
+  { id: 'about', label: 'About', icon: Info },
+];
 
 const Settings: React.FC<SettingsProps> = () => {
   const { settings, pendingRuleData, settingsActiveTab, scrollToIdlePromptThreshold, setSettingsActiveTab, setScrollToIdlePromptThreshold } = useStore();
@@ -44,8 +55,8 @@ const Settings: React.FC<SettingsProps> = () => {
 
   // Sync activeTab changes to store
   useEffect(() => {
-    if (activeTab === 'general' || activeTab === 'categories' || activeTab === 'rules' || activeTab === 'about') {
-      setSettingsActiveTab(activeTab);
+    if (tabs.some((tab) => tab.id === activeTab)) {
+      setSettingsActiveTab(activeTab as StoreSettingsTab);
     } else {
       setSettingsActiveTab(null);
     }
@@ -129,13 +140,6 @@ const Settings: React.FC<SettingsProps> = () => {
       idlePromptThreshold: frontendSettings.idlePromptThreshold,
     });
   };
-
-  const tabs = [
-    { id: 'general', label: 'General', icon: SettingsIcon },
-    { id: 'categories', label: 'Categories', icon: Tag },
-    { id: 'rules', label: 'Rules', icon: FileText },
-    { id: 'about', label: 'About', icon: Info },
-  ];
   
   return (
     <div className="flex flex-col lg:flex-row h-full">
@@ -194,6 +198,8 @@ const Settings: React.FC<SettingsProps> = () => {
         )}
         {activeTab === 'categories' && <CategoriesSettings />}
         {activeTab === 'rules' && <RulesSettings />}
+        {activeTab === 'transcription' && <TranscriptionSettings />}
+        {activeTab === 'agents' && <AgentsSettings />}
         {activeTab === 'about' && <AboutSettings />}
         {/* Plugin settings tabs */}
         {pluginTabs.map((tab: PluginSettingsTab) => {

@@ -1,6 +1,6 @@
 //! Tracker module - Core tracking loop for monitoring active windows
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -8,7 +8,57 @@ use std::time::Duration;
 use crate::database::Database;
 use crate::idle::IdleMonitor;
 use crate::plugin_system::ExtensionRegistry;
-use crate::window::WindowTracker;
+use crate::speech::SpeechSignal;
+use crate::window::{WindowInfo, WindowTracker};
+
+// Who paused. A user pause also stops capture; an agent's pause does not, and an agent cannot lift the user's.
+const NOT_PAUSED: u8 = 0;
+const PAUSED_BY_USER: u8 = 1;
+const PAUSED_BY_AGENT: u8 = 2;
+
+/// The user paused tracking; only the user resumes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PausedByUser;
+
+/// The idle period in progress, if any.
+#[derive(Debug, Default)]
+pub(crate) struct IdleState {
+    idle_since: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IdleAction {
+    Enter { start: i64 },
+    Update { start: i64, duration: i64 },
+    Exit { start: i64, prompt: bool },
+    Track,
+}
+
+impl IdleState {
+    /// One tracking step at `now`. `speech` is `(last, first since idle began)`: speaking counts as input, but a return
+    /// caused by speech alone ends the idle period where the speech began and asks nothing.
+    pub(crate) fn step(&mut self, now: i64, os_idle: u64, threshold: u64, speech: Option<(i64, i64)>) -> Vec<IdleAction> {
+        let effective = speech.map_or(os_idle, |(last, _)| os_idle.min(u64::try_from(now - last).unwrap_or(0)));
+        if effective > threshold {
+            return vec![match self.idle_since {
+                Some(start) => IdleAction::Update { start, duration: now - start },
+                None => {
+                    self.idle_since = Some(now);
+                    IdleAction::Enter { start: now }
+                }
+            }];
+        }
+        match (self.idle_since.take(), speech) {
+            (Some(start), Some((_, first))) if os_idle > threshold => vec![
+                IdleAction::Update { start, duration: (first - start).max(0) },
+                IdleAction::Exit { start, prompt: false },
+                IdleAction::Track,
+            ],
+            (Some(start), _) => vec![IdleAction::Exit { start, prompt: true }, IdleAction::Track],
+            (None, _) => vec![IdleAction::Track],
+        }
+    }
+}
 
 /// Extract domain from browser window title
 fn extract_domain(app_name: &str, window_title: Option<&str>) -> Option<String> {
@@ -119,7 +169,9 @@ pub struct Tracker {
     window_tracker: WindowTracker,
     idle_monitor: Arc<IdleMonitor>,
     running: Arc<AtomicBool>,
-    paused: Arc<AtomicBool>,
+    paused: Arc<AtomicU8>,
+    idle: Arc<AtomicBool>,
+    speech: Arc<SpeechSignal>,
     idle_threshold_secs: Arc<Mutex<u64>>,
     prompt_threshold_secs: Arc<Mutex<u64>>,
 }
@@ -127,14 +179,16 @@ pub struct Tracker {
 impl Tracker {
     /// Create a new tracker instance.
     /// If `extension_registry` is provided, plugin data hooks will be applied after each activity upsert.
-    pub fn new(db: Arc<Database>, extension_registry: Option<Arc<ExtensionRegistry>>) -> Self {
+    pub fn new(db: Arc<Database>, extension_registry: Option<Arc<ExtensionRegistry>>, speech: Arc<SpeechSignal>) -> Self {
         Self {
             db,
             extension_registry,
             window_tracker: WindowTracker::new(),
             idle_monitor: Arc::new(IdleMonitor::new()),
             running: Arc::new(AtomicBool::new(false)),
-            paused: Arc::new(AtomicBool::new(false)),
+            paused: Arc::new(AtomicU8::new(NOT_PAUSED)),
+            idle: Arc::new(AtomicBool::new(false)),
+            speech,
             idle_threshold_secs: Arc::new(Mutex::new(120)), // 2 minutes default
             prompt_threshold_secs: Arc::new(Mutex::new(300)), // 5 minutes default
         }
@@ -155,28 +209,53 @@ impl Tracker {
         self.running.load(Ordering::SeqCst)
     }
 
-    /// Pause tracking
+    /// Pause tracking (the user)
     pub fn pause(&self) {
-        self.paused.store(true, Ordering::SeqCst);
+        self.paused.store(PAUSED_BY_USER, Ordering::SeqCst);
     }
 
-    /// Resume tracking
+    /// Resume tracking (the user)
     pub fn resume(&self) {
-        self.paused.store(false, Ordering::SeqCst);
+        self.paused.store(NOT_PAUSED, Ordering::SeqCst);
+    }
+
+    /// An agent's pause; a pause already in force stays as it is.
+    pub fn pause_by_agent(&self) {
+        let _ = self.paused.compare_exchange(NOT_PAUSED, PAUSED_BY_AGENT, Ordering::SeqCst, Ordering::SeqCst);
+    }
+
+    pub fn resume_by_agent(&self) -> Result<(), PausedByUser> {
+        match self.paused.compare_exchange(PAUSED_BY_AGENT, NOT_PAUSED, Ordering::SeqCst, Ordering::SeqCst) {
+            Err(PAUSED_BY_USER) => Err(PausedByUser),
+            _ => Ok(()),
+        }
     }
 
     /// Check if tracking is paused
     pub fn is_paused(&self) -> bool {
-        self.paused.load(Ordering::SeqCst)
+        self.paused.load(Ordering::SeqCst) != NOT_PAUSED
+    }
+
+    pub fn is_user_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst) == PAUSED_BY_USER
+    }
+
+    /// Whether an idle period is in progress
+    pub fn is_idle(&self) -> bool {
+        self.idle.load(Ordering::SeqCst)
+    }
+
+    /// The window in the foreground, unless tracking is paused
+    pub fn current_window(&self) -> Option<WindowInfo> {
+        if self.is_paused() {
+            return None;
+        }
+        self.window_tracker.get_active_window()
     }
 
     /// Get current active app name
     pub fn get_current_app(&self) -> Option<String> {
-        if self.paused.load(Ordering::SeqCst) {
-            return None;
-        }
-        self.window_tracker.get_active_window()
-            .map(|info| info.app_name)
+        self.current_window().map(|info| info.app_name)
     }
 
     /// Stop the tracker
@@ -199,60 +278,54 @@ impl Tracker {
         let extension_registry = self.extension_registry.clone();
         let idle_threshold = Arc::clone(&self.idle_threshold_secs);
         let idle_monitor = Arc::clone(&self.idle_monitor);
+        let speech = Arc::clone(&self.speech);
+        let idle = Arc::clone(&self.idle);
 
         thread::spawn(move || {
             let window_tracker = WindowTracker::new();
             
-            let mut is_idle_mode = false;
-            let mut idle_start_time: Option<i64> = None;
+            let mut state = IdleState::default();
 
             while running.load(Ordering::SeqCst) {
                 // Sleep for 5 seconds between checks
                 thread::sleep(Duration::from_secs(5));
 
                 // Skip if paused
-                if paused.load(Ordering::SeqCst) {
+                if paused.load(Ordering::SeqCst) != NOT_PAUSED {
                     continue;
                 }
 
                 let idle_time = idle_monitor.get_idle_time();
                 let now = chrono::Utc::now().timestamp();
+                let threshold = *idle_threshold.lock().unwrap();
 
-                // Check for idle state
-                let idle_threshold_value = *idle_threshold.lock().unwrap();
-                if idle_time > idle_threshold_value {
-                    if !is_idle_mode {
-                        // Entering idle mode
-                        is_idle_mode = true;
-                        idle_start_time = Some(now);
-                        
-                        if let Err(e) = db.record_idle_start(now) {
-                            eprintln!("Failed to record idle start: {}", e);
+                let mut track = false;
+                for action in state.step(now, idle_time, threshold, speech.read()) {
+                    match action {
+                        IdleAction::Enter { start } => {
+                            speech.rearm();
+                            idle.store(true, Ordering::SeqCst);
+                            if let Err(e) = db.record_idle_start(start) {
+                                eprintln!("Failed to record idle start: {}", e);
+                            }
                         }
-                    } else if let Some(start) = idle_start_time {
-                        // Update idle duration
-                        let duration = now - start;
-                        if let Err(e) = db.update_idle_duration(start, duration) {
-                            eprintln!("Failed to update idle duration: {}", e);
+                        IdleAction::Update { start, duration } => {
+                            if let Err(e) = db.update_idle_duration(start, duration) {
+                                eprintln!("Failed to update idle duration: {}", e);
+                            }
                         }
+                        IdleAction::Exit { start, prompt } => {
+                            idle.store(false, Ordering::SeqCst);
+                            // The frontend decides whether to show the prompt (threshold and preferences).
+                            if prompt {
+                                on_idle_return((now - start) as u64, start);
+                            }
+                        }
+                        IdleAction::Track => track = true,
                     }
-                    continue;
                 }
-
-                // Exiting idle mode
-                if is_idle_mode {
-                    is_idle_mode = false;
-                    
-                    if let Some(start) = idle_start_time {
-                        let idle_duration = (now - start) as u64;
-                        
-                        // Always send idle return event, let frontend decide whether to show prompt
-                        // Frontend will filter based on prompt_threshold and user preferences
-                        // Send duration in seconds to preserve precision
-                        on_idle_return(idle_duration, start);
-                    }
-                    
-                    idle_start_time = None;
+                if !track {
+                    continue;
                 }
 
                 // Get active window info
@@ -281,5 +354,86 @@ impl Tracker {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+    use IdleAction::{Enter, Exit, Track, Update};
+
+    const THRESHOLD: u64 = 120;
+
+    fn tracker() -> Tracker {
+        let db = Database { conn: Mutex::new(Connection::open_in_memory().unwrap()) };
+        db.init().unwrap();
+        Tracker::new(Arc::new(db), None, Arc::default())
+    }
+
+    #[test]
+    fn without_speech_behaves_as_before() {
+        let mut state = IdleState::default();
+        assert_eq!(state.step(1000, 0, THRESHOLD, None), [Track]);
+        assert_eq!(state.step(1200, 121, THRESHOLD, None), [Enter { start: 1200 }]);
+        assert_eq!(state.step(1205, 126, THRESHOLD, None), [Update { start: 1200, duration: 5 }]);
+        assert_eq!(state.step(1210, 1, THRESHOLD, None), [Exit { start: 1200, prompt: true }, Track]);
+    }
+
+    #[test]
+    fn recent_speech_prevents_idle() {
+        let mut state = IdleState::default();
+        assert_eq!(state.step(1000, 600, THRESHOLD, Some((990, 990))), [Track]);
+    }
+
+    #[test]
+    fn speech_ends_idle_at_first_message_without_prompt() {
+        let signal = SpeechSignal::default();
+        let mut state = IdleState::default();
+        signal.note(500_000);
+        assert_eq!(state.step(1000, 500, THRESHOLD, signal.read()), [Enter { start: 1000 }]);
+        signal.rearm();
+        signal.note(1_032_000);
+        signal.note(1_034_000);
+        assert_eq!(
+            state.step(1035, 535, THRESHOLD, signal.read()),
+            [Update { start: 1000, duration: 32 }, Exit { start: 1000, prompt: false }, Track]
+        );
+    }
+
+    #[test]
+    fn input_return_during_speech_still_prompts() {
+        let mut state = IdleState::default();
+        state.step(1000, 500, THRESHOLD, None);
+        assert_eq!(state.step(1005, 1, THRESHOLD, Some((1004, 1004))), [Exit { start: 1000, prompt: true }, Track]);
+    }
+
+    #[test]
+    fn setting_off_ignores_speech() {
+        let signal = SpeechSignal::default();
+        signal.set_counted(false);
+        signal.note(995_000);
+        assert_eq!(IdleState::default().step(1000, 600, THRESHOLD, signal.read()), [Enter { start: 1000 }]);
+    }
+
+    #[test]
+    fn no_activity_goes_idle() {
+        let signal = SpeechSignal::default();
+        signal.note(800_000);
+        assert_eq!(IdleState::default().step(1000, 600, THRESHOLD, signal.read()), [Enter { start: 1000 }]);
+    }
+
+    #[test]
+    fn agent_resume_cannot_override_user_pause() {
+        let tracker = tracker();
+        tracker.pause();
+        tracker.pause_by_agent();
+        assert_eq!(tracker.resume_by_agent(), Err(PausedByUser));
+        assert!(tracker.is_user_paused());
+        tracker.resume();
+        tracker.pause_by_agent();
+        assert!(tracker.is_paused() && !tracker.is_user_paused());
+        assert_eq!(tracker.resume_by_agent(), Ok(()));
+        assert!(!tracker.is_paused());
     }
 }

@@ -1,0 +1,37 @@
+# tt-hear: the capture sidecar. Not a default workspace member: it downloads ONNX Runtime at build time.
+# Build: cargo build -p tt-hear --release. Tests: cargo test -p tt-hear.
+[package]
+name = "tt-hear"
+version.workspace = true
+description = "Hears the microphone and the sound output and turns speech into text, offline"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[lib]
+name = "tt_hear"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tt-hear"
+path = "src/main.rs"
+
+[dependencies]
+tt-capture-proto = { path = "../../capture-proto" }
+serde_json = "1.0"
+rubato = "5"
+audioadapter-buffers = "5"
+hound = "3"
+transcribe-rs = { version = "=0.3.12", default-features = false, features = ["onnx", "vad-silero"] }
+ort = "=2.0.0-rc.12"
+cpal = "=0.18.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "=0.18.2", features = ["pulseaudio"] }

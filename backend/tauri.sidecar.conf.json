@@ -1,0 +1,10 @@
+{
+  "tauri": {
+    "bundle": {
+      "externalBin": ["binaries/tt-hear", "binaries/tt-mcp"],
+      "deb": {
+        "depends": ["libasound2"]
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 //! Generic CRUD and aggregation for plugin-created tables.
 //! Table and column names are validated (alphanumeric + underscore only).
 
+use super::activities::activities_query_clauses;
 use super::common::{Database, OptionalExtension};
 use rusqlite::params;
 use rusqlite::types::Value as SqliteValue;
@@ -89,6 +90,45 @@ impl Database {
             out.push(row.map_err(|e| e.to_string())?);
         }
         Ok(out)
+    }
+
+    /// Get activities as JSON objects including plugin-added columns (e.g. `project_id`).
+    pub fn get_activities_as_json(
+        &self,
+        start: i64,
+        end: i64,
+        limit: Option<i64>,
+        offset: Option<i64>,
+        exclude_idle: Option<bool>,
+        category_ids: Option<&[i64]>,
+    ) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let columns = get_table_columns(&conn, "activities")?;
+        let columns_str = columns
+            .iter()
+            .map(|c| format!("\"{}\"", c.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let (clauses, params_vec) =
+            activities_query_clauses(start, end, limit, offset, exclude_idle, category_ids);
+        let sql = format!("SELECT {} FROM activities {}", columns_str, clauses);
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params_vec.iter()), |row| {
+                let mut obj = serde_json::Map::new();
+                for (i, col) in columns.iter().enumerate() {
+                    let val: SqliteValue = row.get(i)?;
+                    let val = match val {
+                        // SQLite has no boolean type; plugins expect one here
+                        SqliteValue::Integer(flag) if col == "is_idle" => (flag != 0).into(),
+                        other => sqlite_value_to_json(other),
+                    };
+                    obj.insert(col.clone(), val);
+                }
+                Ok(serde_json::Value::Object(obj))
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
     /// Update only plugin-extended columns on a category row. Core columns are not updated.
@@ -534,5 +574,33 @@ fn json_to_sqlite_value(v: &serde_json::Value) -> SqliteValue {
         }
         serde_json::Value::String(s) => SqliteValue::Text(s.clone()),
         _ => SqliteValue::Null,
+    }
+}
+
+#[cfg(test)]
+mod activity_json_tests {
+    use super::*;
+
+    #[test]
+    fn get_activities_includes_plugin_columns() {
+        let db = Database::new(std::path::PathBuf::from(":memory:")).unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("ALTER TABLE activities ADD COLUMN project_id INTEGER", []).unwrap();
+            conn.execute(
+                "INSERT INTO activities (app_name, started_at, duration_sec, is_idle, project_id)
+                 VALUES ('editor', 100, 60, FALSE, 7)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let activities = db
+            .get_activities_as_json(0, 200, None, None, Some(true), None)
+            .unwrap();
+
+        assert_eq!(activities.len(), 1);
+        assert_eq!(activities[0]["project_id"], 7);
+        assert_eq!(activities[0]["is_idle"], false);
     }
 }

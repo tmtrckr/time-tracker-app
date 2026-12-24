@@ -80,7 +80,7 @@ Called when the plugin is disabled or uninstalled. Clean up resources here.
 
 #### `get_schema_extensions() -> Vec<SchemaExtension>`
 
-Return schema extensions that this plugin requires. This is an alternative to registering them in `initialize()`.
+Return schema extensions that this plugin requires. This is an alternative to registering them in `initialize()`. The type is `time_tracker_plugin_sdk::extensions::SchemaExtension` (not re-exported at the crate root).
 
 **Returns:** Vector of schema extensions
 
@@ -209,7 +209,7 @@ Get activities in a time range with optional filters. Returns array of activity 
 - `offset`: Optional offset for pagination
 - `filters`: Optional activity filters
 
-**Returns:** JSON array of activity objects
+**Returns:** JSON array of activity objects, including columns added by plugins (e.g. `project_id`); `is_idle` is a boolean
 
 **Activity Object Structure:**
 ```json
@@ -485,6 +485,12 @@ SchemaChange::CreateTable {
 
 **Automatic timestamp management:** For plugin-created tables, you can mark columns with `auto_timestamp: Some(AutoTimestamp::Created)` or `Some(AutoTimestamp::Updated)`. The core will then set them automatically when not provided: `insert_table` sets both created and updated columns to the current Unix timestamp; `update_table` sets the updated column to the current timestamp. You can still override these values by passing them in the `data` object. Omit `auto_timestamp` (or set to `None`) for normal columns.
 
+**Keys in created tables:**
+- `primary_key: true` adds `PRIMARY KEY` (plus `AUTOINCREMENT` when `column_type` is `INTEGER`). If `column_type` already contains `PRIMARY KEY`, nothing is added.
+- `foreign_key` becomes a constraint only when it targets `categories`, `activities`, `manual_entries` or a table the same plugin creates. References to other plugins' tables are omitted, so inserts work when that plugin is absent. Check such references yourself.
+
+Each plugin's schema changes run in one transaction; a failure is reported with the plugin id and does not affect other plugins.
+
 #### Add Column
 
 ```rust
@@ -532,6 +538,8 @@ SchemaChange::AddForeignKey {
     foreign_column: "id".to_string(),
 }
 ```
+
+`AddForeignKey`, and `foreign_key` on `AddColumn`, create an index only: SQLite cannot add a constraint to an existing table.
 
 **See also:** [Plugin Development Guide - Extensions](./PLUGIN_DEVELOPMENT.md#extensions)
 
@@ -591,36 +599,41 @@ pub struct ActivityFilters {
 
 ## FFI Bindings
 
-For dynamic library loading, plugins must export these functions:
+Dynamic libraries export their entry points with one macro:
 
-### `_plugin_create() -> *mut dyn Plugin`
-
-Creates plugin instance. Must be exported with `#[no_mangle]` and `extern "C"`.
-
-**Returns:** Raw pointer to plugin instance
-
-### `_plugin_destroy(plugin: *mut dyn Plugin)`
-
-Destroys plugin instance. Must be exported with `#[no_mangle]` and `extern "C"`.
-
-**Parameters:**
-- `plugin`: Raw pointer to plugin instance (may be null)
-
-**Example:**
 ```rust
-#[no_mangle]
-pub extern "C" fn _plugin_create() -> *mut dyn Plugin {
-    Box::into_raw(Box::new(MyPlugin::new()))
-}
+time_tracker_plugin_sdk::export_plugin!(MyPlugin::new());
+```
 
-#[no_mangle]
-pub extern "C" fn _plugin_destroy(plugin: *mut dyn Plugin) {
-    if !plugin.is_null() {
-        unsafe {
-            let _ = Box::from_raw(plugin);
-        }
-    }
-}
+It defines `_plugin_abi_fingerprint` (a C string), `_plugin_create` and `_plugin_destroy`.
+
+### Binary compatibility
+
+The app loads plugins as native libraries and Rust has no stable ABI, so a plugin is loaded only if its ABI fingerprint equals the app's: SDK `ABI_VERSION`, exact `rustc` version and the layout of `serde_json::Value`. `export_plugin!` exports the fingerprint; a library without a matching one is rejected before any plugin code runs.
+
+- Use `export_plugin!`; do not hand-write the FFI functions.
+- Pin the compiler with a `rust-toolchain.toml` matching the app's (`channel = "1.100.1"`).
+- The SDK pins `serde_json` (with `preserve_order`) and `indexmap`; do not override them.
+- Plugins built with SDK older than 0.5.0 must be rebuilt.
+
+What you see when a plugin is refused:
+
+| Cause | Message |
+|---|---|
+| No fingerprint (built with an older SDK) | `Plugin <path> was built with an incompatible SDK (no ABI fingerprint). Update or rebuild the plugin.` |
+| Fingerprint differs | `Plugin <path> is incompatible: plugin ABI '...', app ABI '...'. Update or rebuild the plugin.` |
+| Core below `min_core_version` | `Plugin <name> requires Time Tracker >= <min>, this is <version>` |
+| Core above `max_core_version` | `Plugin <name> requires Time Tracker <= <max>, this is <version>` |
+
+At install or upgrade the error is shown to the user and the previously installed version stays in place. At startup the plugin is skipped and logged; other plugins still load.
+
+#### Local SDK override
+
+To build a plugin against a sibling checkout of the app, create `.cargo/config.toml` in the plugin repository (and git-ignore it):
+
+```toml
+[patch.crates-io]
+time-tracker-plugin-sdk = { path = "../time-tracker-app/plugin-sdk" }
 ```
 
 **See also:** [Plugin Development Guide - Building and Packaging](./PLUGIN_DEVELOPMENT.md#building-and-packaging)
@@ -654,8 +667,8 @@ const result = await invoke('invoke_plugin_command', {
 
 ## Version Information
 
-- **SDK Crate Version**: `0.2.8` (available on crates.io)
-- **SDK Version Constant**: `1.0.0` (for compatibility checking)
+- **SDK Crate Version**: `0.5.0` (published to crates.io with each app release)
+- **`ABI_VERSION`**: part of the ABI fingerprint; bumped on any change to a public SDK type or trait
 
 ## Limitations
 

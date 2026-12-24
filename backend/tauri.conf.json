@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "TimeTracker",
-    "version": "0.4.1"
+    "version": "0.5.1"
   },
   "tauri": {
     "allowlist": {
@@ -52,7 +52,7 @@
         "depends": []
       },
       "macOS": {
-        "entitlements": null,
+        "entitlements": "entitlements.plist",
         "exceptionDomain": "",
         "frameworks": [],
         "providerShortName": null,
