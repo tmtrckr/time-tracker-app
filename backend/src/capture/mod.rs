@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::File;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -29,6 +30,8 @@ use tt_capture_proto::{DeviceInfo, DeviceList, DeviceState, Message, Source, Sta
 
 const RECONCILE_EVERY: Duration = Duration::from_millis(250);
 const PURGE_EVERY: Duration = Duration::from_secs(24 * 3600);
+/// The longest a phrase can stay open (30 s) plus room to write it.
+const PHRASE_SETTLE_MS: i64 = 60_000;
 
 /// Sends an event to the frontend.
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
@@ -94,6 +97,8 @@ struct Live {
     warning: Option<String>,
     malformed_lines: u64,
     model_id: String,
+    /// Since when this sidecar has been listening; its session starts then, so it covers audio that yields no text.
+    started_ms: i64,
     /// The open transcript session: created by the first segment.
     session: Option<i64>,
 }
@@ -105,8 +110,8 @@ struct Shared {
     live: Live,
     /// Stop the sidecar (if any) and try again.
     restart: bool,
-    /// What was heard up to this moment was deleted: a sidecar that is still transcribing it is not listened to.
-    deleted_before_ms: i64,
+    /// Times whose speech the user deleted while it could still arrive: segments and recordings from them are discarded.
+    deleted: Vec<RangeInclusive<i64>>,
 }
 
 struct Run {
@@ -221,7 +226,7 @@ impl Manager {
             config,
             live: Live::default(),
             restart: false,
-            deleted_before_ms: 0,
+            deleted: Vec::new(),
         };
         let (wake, woken) = mpsc::channel();
         let manager = Arc::new(Manager {
@@ -242,10 +247,6 @@ impl Manager {
         });
         let weak = Arc::downgrade(&manager);
         std::thread::spawn(move || {
-            if let Some(manager) = weak.upgrade().filter(|m| m.lock.is_some()) {
-                // Nothing is listening yet: audio without a transcript was left by a crash.
-                manager.delete_orphan_audio();
-            }
             let mut purged: Option<Instant> = None;
             loop {
                 let Some(manager) = weak.upgrade() else { return };
@@ -286,16 +287,17 @@ impl Manager {
         }
     }
 
-    /// Deletes recordings that no stored segment belongs to. Only while no sidecar runs: it writes a phrase's audio
-    /// before the segment is stored.
-    fn delete_orphan_audio(&self) {
-        if !self.audio_dir.is_dir() {
-            return;
-        }
-        match self.db.segment_starts(None) {
-            Ok(kept) => self.delete_audio(|at, source| !kept.contains(&(at, source))),
-            Err(e) => eprintln!("Failed to check saved audio: {e}"),
-        }
+    /// Deletes once more the recordings from deleted times; with `since`, only if something was deleted after it.
+    fn delete_again(&self, since: Option<i64>) {
+        let deleted = {
+            let shared = self.shared.lock().unwrap();
+            let due = shared.deleted.last().is_some_and(|range| since.is_none_or(|since| *range.end() >= since));
+            if !due {
+                return;
+            }
+            shared.deleted.clone()
+        };
+        self.delete_audio(|at, _| deleted.iter().any(|range| range.contains(&at)));
     }
 
     pub fn snapshot(&self) -> CaptureState {
@@ -355,8 +357,8 @@ impl Manager {
             self.end_session(&mut shared.live);
             shared.live = Live::default();
         }
-        // A sidecar that was killed may have written audio whose segment never arrived.
-        self.delete_orphan_audio();
+        // It may have written audio from before a deletion and been killed before the segment arrived.
+        self.delete_again(None);
     }
 
     fn end_session(&self, live: &mut Live) {
@@ -391,13 +393,15 @@ impl Manager {
             *run = Some(self.start_run(&config));
         }
         drop(run);
+        // A phrase still open at a deletion is written when it closes.
+        self.delete_again(Some(now_ms() - PHRASE_SETTLE_MS));
         self.publish();
     }
 
     fn start_run(self: &Arc<Self>, config: &CaptureConfig) -> Run {
         let spec = (self.launch)(config, &self.models);
         let mut shared = self.shared.lock().unwrap();
-        shared.live = Live { model_id: config.model.clone(), ..Live::default() };
+        shared.live = Live { model_id: config.model.clone(), started_ms: now_ms(), ..Live::default() };
         match spec {
             Ok(mut spec) => {
                 spec.hurry = Arc::clone(&self.shutting_down);
@@ -421,8 +425,8 @@ impl Manager {
     /// Runs on the supervisor's thread. Must not take `run`: `stop_run` holds it while waiting for this thread.
     fn on_event(&self, event: Event) {
         let mut shared = self.shared.lock().unwrap();
-        let deleted_before_ms = shared.deleted_before_ms;
-        let live = &mut shared.live;
+        let shared_state = &mut *shared;
+        let (live, deleted) = (&mut shared_state.live, &shared_state.deleted);
         match event {
             Event::Starting { .. } => live.phase = Phase::Starting,
             Event::Backoff(_) => {
@@ -459,7 +463,8 @@ impl Manager {
                 }
                 Message::Segment { kind: _, seq, source, started_at_ms, ended_at_ms, text, lang } => {
                     let segment = NewSegment { session_id: 0, seq, source, started_at_ms, ended_at_ms, text: &text, lang: &lang };
-                    let stored = if started_at_ms <= deleted_before_ms {
+                    let discarded = deleted.iter().any(|range| range.contains(&started_at_ms));
+                    let stored = if discarded {
                         None
                     } else {
                         self.store(live, segment).map_err(|e| eprintln!("Failed to store a transcript segment: {e}")).ok()
@@ -472,8 +477,10 @@ impl Manager {
                             (self.emit)("capture-transcript", payload);
                         }
                         None => {
-                            if let Err(e) = audio::remove(&self.audio_dir, started_at_ms, source) {
-                                eprintln!("Failed to delete saved audio: {e}");
+                            if discarded {
+                                if let Err(e) = audio::remove(&self.audio_dir, started_at_ms, source) {
+                                    eprintln!("Failed to delete saved audio: {e}");
+                                }
                             }
                         }
                     }
@@ -506,6 +513,7 @@ impl Manager {
     fn lost(&self, live: &mut Live) {
         self.speech.clear();
         self.end_session(live);
+        live.started_ms = now_ms();
         live.mic = None;
         live.system = None;
     }
@@ -519,7 +527,7 @@ impl Manager {
                 let (mic, system) = (name(&live.mic), name(&live.system));
                 let id = self
                     .db
-                    .start_session(&live.model_id, mic.as_deref(), system.as_deref(), segment.started_at_ms)
+                    .start_session(&live.model_id, mic.as_deref(), system.as_deref(), live.started_ms.min(segment.started_at_ms))
                     .map_err(text)?;
                 *live.session.insert(id)
             }
@@ -652,25 +660,35 @@ impl Manager {
         self.db.segment_counts_by_activity(start_ms, end_ms).map_err(text)
     }
 
+    /// Deletes a session's lines and every recording made during it, with or without a line.
     pub fn delete_session(&self, id: i64) -> Result<(), String> {
         let mut shared = self.shared.lock().unwrap();
+        let span = self.db.session_span(id).map_err(text)?;
         // The audio first: if it cannot be deleted, the transcript stays and the user can try again.
-        let own = self.db.segment_starts(Some(id)).map_err(text)?;
-        audio::delete(&self.audio_dir, |at, source| own.contains(&(at, source))).map_err(text)?;
+        if let Some((from, to)) = span {
+            audio::delete(&self.audio_dir, |at, _| (from..=to).contains(&at)).map_err(text)?;
+        }
         self.db.delete_session(id).map_err(text)?;
         if shared.live.session == Some(id) {
+            let now = now_ms();
             shared.live.session = None;
-            shared.deleted_before_ms = now_ms();
+            shared.live.started_ms = now + 1;
+            if let Some((from, _)) = span {
+                shared.deleted.push(from..=now);
+            }
         }
         Ok(())
     }
 
+    /// Every transcript and every recording, including those of phrases that have no line.
     pub fn delete_all(&self) -> Result<(), String> {
         let mut shared = self.shared.lock().unwrap();
         audio::delete(&self.audio_dir, |_, _| true).map_err(text)?;
         self.db.delete_all_transcripts().map_err(text)?;
+        let now = now_ms();
         shared.live.session = None;
-        shared.deleted_before_ms = now_ms();
+        shared.live.started_ms = now + 1;
+        shared.deleted.push(i64::MIN..=now);
         Ok(())
     }
 
@@ -842,9 +860,11 @@ mod tests {
         for at in [old, first, second] {
             std::fs::write(file(at), b"x").unwrap();
         }
-        // Left by a crash: no segment belongs to it.
-        let orphan = now - 3 * day / 2;
-        std::fs::write(file(orphan), b"x").unwrap();
+        // Recordings without a line are purged by their own time.
+        let (old_textless, textless) = (now - 35 * day, now - 3 * day / 2);
+        for at in [old_textless, textless] {
+            std::fs::write(file(at), b"x").unwrap();
+        }
         let session = |at: i64| {
             let session_id = fixture.db.start_session("m", None, None, at).unwrap();
             let segment = NewSegment {
@@ -865,12 +885,12 @@ mod tests {
 
         // The default retention of 30 days is applied when the manager starts.
         let manager = fixture.manager("#wait-stop\n");
-        wait_for("the purge", || !file(old).exists() && !file(orphan).exists());
-        assert!(file(first).exists() && file(second).exists());
+        wait_for("the purge", || !file(old).exists() && !file(old_textless).exists());
+        assert!(file(first).exists() && file(second).exists() && file(textless).exists());
         manager.delete_session(first_session).unwrap();
         assert!(!file(first).exists() && file(second).exists());
         manager.delete_all().unwrap();
-        assert!(!file(second).exists());
+        assert!(!file(second).exists() && !file(textless).exists());
         manager.shutdown();
     }
 
@@ -1053,28 +1073,34 @@ mod tests {
             wait_for("the later phrase", || texts().iter().any(|t| t == "later"));
             assert_eq!(texts(), ["later"]);
             assert!(!file.exists());
+            // The phrase that was open at the deletion: written when it closes, and it has no line.
+            let open = audio.join(format!("{}-mic.wav", now - 40_000));
+            if whole_history {
+                std::fs::write(&open, b"x").unwrap();
+                wait_for("the open phrase to go", || !open.exists());
+            }
             manager.shutdown();
         }
     }
 
     #[test]
-    fn audio_without_text_does_not_outlive_the_sidecar() {
+    fn a_session_takes_its_textless_audio_with_it() {
         let fixture = Fixture::new();
         let audio = fixture.data_dir.join("audio");
-        let now = now_ms();
-        let manager = fixture.manager(&format!("{}{}#wait-stop\n", listening(), phrase(now - 60_000, "hello")));
+        // Heard after the sidecar started but before the first line, and after the last one.
+        let manager = fixture.manager(&format!("{}#sleep 1000\n{}#wait-stop\n", listening(), phrase(now_ms() + 60_000, "hello")));
         turn_on(&manager);
-        wait_for("first", || !manager.transcripts(0, i64::MAX, None).unwrap().is_empty());
+        let textless = now_ms();
         std::fs::create_dir_all(&audio).unwrap();
-        for at in [now - 70_000, now - 60_000] {
-            std::fs::write(audio.join(format!("{at}-mic.wav")), b"x").unwrap();
-        }
+        let file = |at: i64| audio.join(format!("{at}-mic.wav"));
+        std::fs::write(file(textless), b"x").unwrap();
+        wait_for("the line", || !manager.transcripts(0, i64::MAX, None).unwrap().is_empty());
         manager.set_enabled(false).unwrap();
-        wait_for("the orphan to go", || !audio.join(format!("{}-mic.wav", now - 70_000)).exists());
-        assert!(audio.join(format!("{}-mic.wav", now - 60_000)).exists());
+        wait_for("off", || !manager.snapshot().running);
+        assert!(file(textless).exists(), "kept: it is how recognition is checked");
         let id = manager.transcripts(0, i64::MAX, None).unwrap()[0].session_id;
         manager.delete_session(id).unwrap();
-        assert_eq!(std::fs::read_dir(&audio).unwrap().count(), 0);
+        assert!(!file(textless).exists());
         manager.shutdown();
     }
 

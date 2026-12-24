@@ -14,7 +14,7 @@ The tray shows a *Listening* state while it runs.
 
 | Data | Stored | Where |
 |---|---|---|
-| Audio | Only if you turn on **Save Audio** (off by default): one unencrypted WAV per transcribed phrase | `audio` in the data directory; kept and deleted with its transcript line |
+| Audio | Only if you turn on **Save Audio** (off by default): one unencrypted WAV per phrase heard, **with or without transcript text** | `audio` in the data directory; same retention as transcripts |
 | Transcript text, times, source, language | Yes | `data.db` |
 | Model id and device names per session | Yes | `data.db` |
 | Agent access log (tool, argument summary without free text, size, outcome, time) | Yes, newest 5000 | `data.db` |
@@ -42,7 +42,8 @@ What an agent does with data it reads is outside TimeTracker: a cloud-based assi
 - One session: **Delete** on it in the **Transcripts** view. This removes the whole session, including lines from another day.
 - Everything: **Delete All** in the Transcripts view, or **Delete All Transcripts** in Settings → Transcription.
 - Automatically: transcripts older than the retention period (default **30 days**, 0 = forever) are purged at startup, once a day, and when you change **Keep Transcripts (days)**. Shortening it asks you to confirm first.
-- Saved audio goes with its transcript: all three ways above delete the recordings of the lines they remove. Audio that yields no text (noise, a recognition error, audio dropped from a full queue) is not saved.
+- Saved audio: deleting a session also deletes every recording made while it ran, and the retention period removes recordings by their own time.
+- A recording without a transcript line (noise, a recognition error, a phrase dropped from a full queue) does not show in the app. If it was made while no session was recorded (transcription ran but produced no text at all), remove it with **Delete All Transcripts** in Settings → Transcription, or delete the file in the `audio` folder.
 - **Delete All**, and **Delete** on the session being recorded, also discard what was heard before that moment and is still waiting to be transcribed.
 - Deletion is permanent, and the database overwrites deleted content (`secure_delete`). Copies you or a backup tool made earlier are not affected.
 - Deleting transcripts does not delete the agent access log.

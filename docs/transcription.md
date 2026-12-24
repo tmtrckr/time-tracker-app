@@ -86,7 +86,7 @@ Transcripts are shown by day in the **Transcripts** view and per activity in **H
 
 ## Saved audio
 
-**Save Audio** (off by default) keeps each transcribed phrase as `<started_at_ms>-<mic|system>.wav` (16 kHz mono, about 115 MB per hour of speech) in the `audio` folder of the data directory (`%APPDATA%\timetracker\audio` on Windows), so a transcript can be checked against what was said. The name matches the line's start time. Recordings are kept as long as transcripts and deleted with them; turning the setting off keeps those already made until then.
+**Save Audio** (off by default) keeps every phrase it hears as `<started_at_ms>-<mic|system>.wav` (16 kHz mono, about 115 MB per hour of speech) in the `audio` folder of the data directory (`%APPDATA%\timetracker\audio` on Windows), so recognition can be checked against what was said: also phrases that gave no text or were dropped from a full queue. The name matches the line's start time. Recordings are kept as long as transcripts. Deleting a session deletes the recordings made while it ran; **Delete All Transcripts** (Settings → Transcription) deletes all of them, including those of a run that produced no text; turning the setting off keeps those already made until then.
 
 ## Performance
 

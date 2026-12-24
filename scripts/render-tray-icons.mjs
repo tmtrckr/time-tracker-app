@@ -1,7 +1,7 @@
-// Renders the tray icon layers to 128px PNGs: node scripts/render-tray-icons.mjs
+// Renders the tray icons to 128px PNGs: node scripts/render-tray-icons.mjs
 // Needs Chrome or Edge; set CHROME to override the lookup.
 import { execFileSync, execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,20 +16,30 @@ const chrome = [
 ].find((path) => path && existsSync(path));
 if (!chrome) throw new Error('No Chrome found; set CHROME to its path');
 
-// The tracking base is the app mark itself, so the two cannot drift apart.
-const layers = {
-  tracking: 'public/favicon.svg',
-  paused: 'backend/icons/tray/paused.svg',
-  'badge-listening': 'backend/icons/tray/badge-listening.svg',
-  'badge-attention': 'backend/icons/tray/badge-attention.svg',
+// Each icon is one whole picture: the outline and colour say what transcription does, the symbol says
+// whether time is tracked. Slot rules: backend/icons/tray/README.md.
+const symbols = {
+  tracking: (ink) => `<path d="M256 108A148 148 0 1 1 108 256" fill="none" stroke="${ink}" stroke-width="80" stroke-linecap="round"/>`
+    + `<circle cx="256" cy="256" r="52" fill="${ink}"/>`,
+  paused: (ink) => `<path d="M184 144V368M328 144V368" fill="none" stroke="${ink}" stroke-width="88" stroke-linecap="round"/>`,
 };
+const scaled = (svg, k) => `<g transform="translate(${256 * (1 - k)} ${256 * (1 - k)}) scale(${k})">${svg}</g>`;
+const shapes = {
+  '': (symbol, tracking) => `<rect width="512" height="512" rx="112" fill="${tracking === 'paused' ? '#6b7280' : '#2563eb'}"/>`
+    + symbol('#fff'),
+  '-listening': (symbol) => `<circle cx="256" cy="256" r="254" fill="#dc2626"/>` + scaled(symbol('#fff'), 0.82),
+  '-problem': (symbol) => `<path d="M256 24L488 256L256 488L24 256Z" fill="#f59e0b" stroke="#f59e0b" stroke-width="44" stroke-linejoin="round"/>`
+    + scaled(symbol('#451a03'), 0.7),
+};
+const icons = Object.entries(shapes).flatMap(([suffix, shape]) => Object.entries(symbols).map(([tracking, symbol]) =>
+  [tracking + suffix, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${shape(symbol, tracking)}</svg>`]));
 
 const work = mkdtempSync(join(tmpdir(), 'tray-icons-'));
 try {
-  for (const [name, source] of Object.entries(layers)) {
+  for (const [name, source] of icons) {
     const page = join(work, `${name}.html`);
     const shot = join(work, `${name}.png`);
-    const svg = readFileSync(source, 'utf8').replace('<svg ', '<svg width="1024" height="1024" ');
+    const svg = source.replace('<svg ', '<svg width="1024" height="1024" ');
     writeFileSync(page, `<body style="margin:0;background:transparent">${svg}`);
     execFileSync(chrome, ['--headless', '--disable-gpu', `--screenshot=${shot}`, '--window-size=1024,1024',
       '--default-background-color=00000000', pathToFileURL(page).href], { stdio: 'ignore' });

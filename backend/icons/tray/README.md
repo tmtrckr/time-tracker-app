@@ -1,16 +1,15 @@
 # Tray icon states
 
-The icon is composed at runtime from layers, so states add up instead of multiplying.
+Each state is one whole 16 px picture; nothing is drawn as a small corner badge.
 
-| Slot | Shows | Rule | Now |
-|---|---|---|---|
-| Tile and ring | Is time being tracked | exactly one base | `tracking` (blue), `paused` (grey) |
-| Centre | The current mode | part of the base | hand (tracking), pause bars (paused) |
-| Bottom-right badge | Capture (transcription) | at most one | `badge-listening` (red dot), `badge-attention` (orange triangle) |
-| Other three corners | Free for future add-ons | one feature per corner | none |
+| Shows | Carried by | Values |
+|---|---|---|
+| Transcription | outline and colour | rounded square (off), red circle (listening), orange diamond (problem) |
+| Time tracking | symbol | ring and hand (tracking), pause bars (paused) |
 
-A badge stays wholly inside the tile, rounded corner included: keep its outline at least 30 units in from the edges
-of the 512 canvas. It differs from the others by shape as well as colour. Each state is also named in the tooltip.
+With transcription off the square also turns grey while tracking is paused. A problem outranks listening. Each state is
+also named in the tooltip.
 
-To add a state: draw a full-canvas 512x512 SVG here, list it in `scripts/render-tray-icons.mjs`, run the
-script, and add the layer to `TrayState::icon_layers` in `backend/src/tray.rs`.
+To add a state: add its symbol or shape in `scripts/render-tray-icons.mjs`, run the script, and pick the PNG in
+`TrayState::icon` in `backend/src/tray.rs`. A new kind of state must not shrink into a corner: it takes over the whole
+icon, or lives in the tooltip and menu.

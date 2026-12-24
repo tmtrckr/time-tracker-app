@@ -23,7 +23,7 @@ export const ConsentDialog: React.FC<ConsentDialogProps> = ({ retentionDays, mod
       ("them") and turn speech into text on this computer.
     </p>
     <p>
-      Only the text is saved (audio too if you turn on <strong>Save Audio</strong>), on this computer,{' '}
+      Only the text is saved (and, if you turn on <strong>Save Audio</strong>, a recording of every phrase heard), on this computer,{' '}
       {retentionDays > 0 ? `for ${retentionDays} days (changeable)` : 'until you delete it (changeable)'}.
     </p>
     <p>

@@ -3,7 +3,7 @@
 use super::common::{Database, OptionalExtension};
 use rusqlite::{params, Result, Row};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use tt_capture_proto::Source;
 
 /// How far past an activity's recorded duration a segment still belongs to it: the tracker saves durations every few seconds.
@@ -153,17 +153,23 @@ impl Database {
         tx.commit()
     }
 
-    /// `(started_at_ms, source)` of the segments of a session, or of all: the names of their saved audio.
-    pub fn segment_starts(&self, session_id: Option<i64>) -> Result<HashSet<(i64, Source)>> {
+    /// The time a session covers, for its saved audio; `None` when there is no such session. A session that was never
+    /// ended (still open, or the app died) reaches to the next one.
+    pub fn session_span(&self, id: i64) -> Result<Option<(i64, i64)>> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT started_at_ms, source FROM transcript_segments WHERE ?1 IS NULL OR session_id = ?1")?;
-        let rows = stmt.query_map(params![session_id], |row| {
-            let source: String = row.get(1)?;
-            // The column's CHECK constraint admits nothing but 'mic' and 'system'.
-            Ok((row.get(0)?, Source::parse(&source).unwrap_or(Source::System)))
-        })?;
-        rows.collect()
+        conn.query_row(
+            "SELECT MIN(s.started_at_ms, COALESCE(MIN(g.started_at_ms), s.started_at_ms)),
+                    MAX(COALESCE(s.ended_at_ms,
+                                 (SELECT MIN(n.started_at_ms) - 1 FROM transcript_sessions n
+                                  WHERE n.started_at_ms > s.started_at_ms),
+                                 9223372036854775807),
+                        COALESCE(MAX(g.started_at_ms), s.started_at_ms))
+             FROM transcript_sessions s LEFT JOIN transcript_segments g ON g.session_id = s.id
+             WHERE s.id = ? GROUP BY s.id",
+            params![id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
     }
 
     pub fn delete_all_transcripts(&self) -> Result<()> {

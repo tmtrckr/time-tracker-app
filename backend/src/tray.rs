@@ -8,11 +8,13 @@ use tauri::{
 
 const APP_NAME: &str = "TimeTracker";
 
-// Icon layers, all the same size. The slot rules are in `icons/tray/README.md`.
+// One picture per state, all the same size. The rules are in `icons/tray/README.md`.
 const ICON_TRACKING: &[u8] = include_bytes!("../icons/tray/tracking.png");
 const ICON_PAUSED: &[u8] = include_bytes!("../icons/tray/paused.png");
-const BADGE_LISTENING: &[u8] = include_bytes!("../icons/tray/badge-listening.png");
-const BADGE_ATTENTION: &[u8] = include_bytes!("../icons/tray/badge-attention.png");
+const ICON_TRACKING_LISTENING: &[u8] = include_bytes!("../icons/tray/tracking-listening.png");
+const ICON_PAUSED_LISTENING: &[u8] = include_bytes!("../icons/tray/paused-listening.png");
+const ICON_TRACKING_PROBLEM: &[u8] = include_bytes!("../icons/tray/tracking-problem.png");
+const ICON_PAUSED_PROBLEM: &[u8] = include_bytes!("../icons/tray/paused-problem.png");
 
 /// What the tray shows. Every re-render starts from here, so the clock cannot wipe the listening items.
 pub struct TrayState {
@@ -75,16 +77,17 @@ impl TrayState {
         std::mem::replace(&mut *self.capture.lock().unwrap(), capture) != capture
     }
 
-    /// Bottom to top: the tracking base, then at most one capture badge.
-    fn icon_layers(&self) -> (&'static [u8], Option<&'static [u8]>) {
-        let base = if *self.paused.lock().unwrap() { ICON_PAUSED } else { ICON_TRACKING };
+    fn icon(&self) -> &'static [u8] {
+        let paused = *self.paused.lock().unwrap();
         let capture = *self.capture.lock().unwrap();
-        let badge = if capture.failed {
-            Some(BADGE_ATTENTION)
+        let (tracking, not_tracking) = if capture.failed {
+            (ICON_TRACKING_PROBLEM, ICON_PAUSED_PROBLEM)
+        } else if capture.listening.is_some() {
+            (ICON_TRACKING_LISTENING, ICON_PAUSED_LISTENING)
         } else {
-            capture.listening.map(|_| BADGE_LISTENING)
+            (ICON_TRACKING, ICON_PAUSED)
         };
-        (base, badge)
+        if paused { not_tracking } else { tracking }
     }
 
     /// Names every state the icon draws.
@@ -164,23 +167,7 @@ pub fn create_tray() -> SystemTray {
     SystemTray::new().with_menu(create_tray_menu(&TrayState::default()))
 }
 
-/// Draws `top` over `base`; both are straight-alpha RGBA of the same size.
-fn overlay(base: &mut [u8], top: &[u8]) {
-    for (under, over) in base.chunks_exact_mut(4).zip(top.chunks_exact(4)) {
-        let over_alpha = u32::from(over[3]);
-        if over_alpha == 0 {
-            continue;
-        }
-        let under_alpha = u32::from(under[3]) * (255 - over_alpha) / 255;
-        let alpha = over_alpha + under_alpha;
-        for c in 0..3 {
-            under[c] = ((u32::from(over[c]) * over_alpha + u32::from(under[c]) * under_alpha) / alpha) as u8;
-        }
-        under[3] = alpha as u8;
-    }
-}
-
-/// Decodes one of the embedded 8-bit RGBA layers.
+/// Decodes one of the embedded 8-bit RGBA icons.
 fn decode(layer: &[u8]) -> (Vec<u8>, u32, u32) {
     let mut reader = png::Decoder::new(layer).read_info().expect("embedded tray icon");
     let mut pixels = vec![0; reader.output_buffer_size()];
@@ -189,11 +176,8 @@ fn decode(layer: &[u8]) -> (Vec<u8>, u32, u32) {
     (pixels, info.width, info.height)
 }
 
-fn compose((base, badge): (&[u8], Option<&[u8]>)) -> Icon {
-    let (mut rgba, width, height) = decode(base);
-    if let Some(badge) = badge {
-        overlay(&mut rgba, &decode(badge).0);
-    }
+fn image(icon: &[u8]) -> Icon {
+    let (rgba, width, height) = decode(icon);
     Icon::Rgba { rgba, width, height }
 }
 
@@ -206,7 +190,7 @@ fn render_menu(app: &AppHandle, state: &TrayState) {
 /// Redraws everything that depends on tracking or capture state.
 fn render(app: &AppHandle, state: &TrayState) {
     render_menu(app, state);
-    if let Err(e) = app.tray_handle().set_icon(compose(state.icon_layers())) {
+    if let Err(e) = app.tray_handle().set_icon(image(state.icon())) {
         eprintln!("Failed to update tray icon: {}", e);
     }
     // Unsupported on Linux, where the icon and menu are the indicators.
@@ -357,35 +341,28 @@ mod tests {
     #[test]
     fn icon_and_tooltip_add_up_the_states() {
         let state = TrayState::default();
-        assert_eq!(state.icon_layers(), (ICON_TRACKING, None));
+        assert_eq!(state.icon(), ICON_TRACKING);
         assert_eq!(state.tooltip(), "TimeTracker");
 
         assert!(state.set_paused(true));
         assert!(!state.set_paused(true));
         state.set_capture(Capture::from_payload(&json!({ "running": true, "phase": "listening" })));
-        assert_eq!(state.icon_layers(), (ICON_PAUSED, Some(BADGE_LISTENING)));
+        assert_eq!(state.icon(), ICON_PAUSED_LISTENING);
         assert_eq!(state.tooltip(), "TimeTracker — Paused · Listening");
         assert!(state.entries().contains(&item("pause", "▶️  Resume Tracking")));
 
         state.set_capture(Capture::from_payload(&json!({ "running": false, "phase": "error" })));
-        assert_eq!(state.icon_layers(), (ICON_PAUSED, Some(BADGE_ATTENTION)));
+        assert_eq!(state.icon(), ICON_PAUSED_PROBLEM);
     }
 
     #[test]
-    fn every_layer_composes_at_one_size() {
-        let size = |layer| {
-            let (_, width, height) = decode(layer);
+    fn every_icon_decodes_at_one_size() {
+        let size = |icon| {
+            let (_, width, height) = decode(icon);
             (width, height)
         };
-        for layer in [ICON_PAUSED, BADGE_LISTENING, BADGE_ATTENTION] {
-            assert_eq!(size(layer), size(ICON_TRACKING));
+        for icon in [ICON_PAUSED, ICON_TRACKING_LISTENING, ICON_PAUSED_LISTENING, ICON_TRACKING_PROBLEM, ICON_PAUSED_PROBLEM] {
+            assert_eq!(size(icon), size(ICON_TRACKING));
         }
-    }
-
-    #[test]
-    fn overlay_keeps_the_base_where_the_badge_is_clear() {
-        let mut base = [10, 20, 30, 255, 10, 20, 30, 255];
-        overlay(&mut base, &[200, 0, 0, 0, 200, 0, 0, 255]);
-        assert_eq!(base, [10, 20, 30, 255, 200, 0, 0, 255]);
     }
 }

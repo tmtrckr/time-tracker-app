@@ -51,7 +51,7 @@ tt-hear --list-devices
 |---|---|
 | `--threads` | Default: half the cores |
 | `--engine null` | No model; emits `[speech N ms]` |
-| `--audio-dir` | Writes `<started_at_ms>-<source>.wav` for each segment, just before sending it; a phrase without a segment leaves no file |
+| `--audio-dir` | Writes `<started_at_ms>-<source>.wav` for every phrase as it is cut, before recognition; a phrase that gives no segment, or is dropped from the backlog, keeps its file |
 | `--input-wav` | Replays files instead of devices, then exits |
 | `--dump-dir` | Debug builds only; release builds reject it |
 

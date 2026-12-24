@@ -247,7 +247,8 @@ impl Hub {
         }
     }
 
-    // Only for a phrase that yields text, so no audio is kept without a transcript. A failure is reported once.
+    // Before queueing, so a phrase that yields no text, or that the backlog later drops, is on disk too. A failure is
+    // reported once.
     fn save_audio(&self, job: &Job) {
         let Some(dir) = &self.audio_dir else { return };
         let path = dir.join(format!("{}-{}.wav", job.start_ms, job.source.as_str()));
@@ -258,8 +259,9 @@ impl Hub {
         }
     }
 
-    // Queue a phrase; what the cap pushes out is counted now and reported when the queue has caught up.
+    // Save and queue a phrase; what the cap pushes out is counted now and reported when the queue has caught up.
     fn enqueue(&self, job: Job) {
+        self.save_audio(&job);
         let ms = job.end_ms.saturating_sub(job.start_ms).max(1);
         let source = job.source;
         {
@@ -529,8 +531,6 @@ pub fn run_worker(mut engine: Box<dyn Engine>, hub: Arc<Hub>) {
                 let lang = t.lang.filter(|l| !l.is_empty()).unwrap_or_else(|| lang::detect(&text).to_string());
                 let emitted = now_ms();
                 hub.record_lag(emitted, emitted.saturating_sub(job.closed_ms));
-                // Before the segment: the host may delete the file as soon as it hears of it.
-                hub.save_audio(&job);
                 hub.send(Message::Segment {
                     kind: Kind::Speech,
                     seq,
@@ -590,30 +590,34 @@ mod tests {
         );
     }
 
-    /// Answers one phrase after another from a list.
-    struct Scripted(std::vec::IntoIter<Result<&'static str, &'static str>>);
+    /// Hears nothing but hesitation, then fails.
+    struct Deaf(bool);
 
-    impl Engine for Scripted {
+    impl Engine for Deaf {
         fn transcribe(&mut self, _: &[f32]) -> Result<crate::engine::Transcript, String> {
-            let text = self.0.next().expect("one answer per phrase")?;
-            Ok(crate::engine::Transcript { text: text.into(), lang: None })
+            self.0 = !self.0;
+            if self.0 {
+                Ok(crate::engine::Transcript { text: "Mm.".into(), lang: None })
+            } else {
+                Err("broken".into())
+            }
         }
     }
 
     #[test]
-    fn audio_is_kept_only_for_phrases_with_text() {
+    fn audio_is_kept_whatever_becomes_of_the_phrase() {
         let dir = std::env::temp_dir().join(format!("tt-hear-kept-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let (mut hub, _rx) = hub(3_000);
+        let (mut hub, rx) = hub(3_000);
         Arc::get_mut(&mut hub).unwrap().audio_dir = Some(dir.clone());
-        // The first is pushed out of the backlog; then "Mm.", an engine error and a sentence.
+        // One is pushed out of the backlog; the rest give no text or an engine error.
         for start_ms in [0, 1000, 2000, 3000] {
             hub.enqueue(Job { source: Source::Mic, samples: vec![0.1; 16], start_ms, end_ms: start_ms + 1000, closed_ms: 0 });
         }
         hub.close();
-        run_worker(Box::new(Scripted(vec![Ok("Mm."), Err("broken"), Ok("hello")].into_iter())), hub);
-        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(kept, ["3000-mic.wav"]);
+        run_worker(Box::new(Deaf(false)), hub);
+        assert!(!rx.try_iter().any(|m| matches!(m, Message::Segment { .. })));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

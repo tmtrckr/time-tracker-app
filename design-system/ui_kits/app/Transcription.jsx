@@ -54,7 +54,7 @@ export function Transcription() {
   return (
     <>
       <SettingsCard title="Status" aside={<Badge tone={on ? 'success' : 'neutral'}>{on ? 'Listening' : 'Off'}</Badge>}>
-        <Toggle checked={on} onChange={(v) => (v ? setAsk('consent') : setOn(false))} label="Transcription" description="Turn what you say and hear into text on this computer. Audio is not saved" />
+        <Toggle checked={on} onChange={(v) => (v ? setAsk('consent') : setOn(false))} label="Transcription" description="Turn what you say and hear into text on this computer" />
         {on && <div style={{ display: 'grid', gap: 8 }}><DeviceLine label="Microphone" name="Headset Microphone" /><DeviceLine label="System audio" name="Speakers" /></div>}
       </SettingsCard>
       <SettingsCard title="Devices" aside={<Button variant="secondary" size="sm">Refresh</Button>}>
@@ -80,7 +80,7 @@ export function Transcription() {
       {ask === 'consent' && (
         <Confirm title="Turn on transcription?" label="I understand, turn on" cancel="Not now" variant="primary" onClose={() => setAsk(null)} onConfirm={() => { setOn(true); setAsk(null); }}>
           <p>TimeTracker will listen to your <strong>microphone</strong> ("me") and your computer's <strong>sound output</strong> ("them") and turn speech into text on this computer.</p>
-          <p>Audio is not saved; only the text is, in TimeTracker's local database, for 30 days (changeable).</p>
+          <p>The text is kept (audio only with Save Audio on), in TimeTracker's local database, for 30 days (changeable).</p>
           <p>Other people's speech will be recorded as text: <strong>tell them, and get their consent where the law requires it.</strong></p>
           <p>A tray indicator shows when it is listening.</p>
         </Confirm>

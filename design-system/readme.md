@@ -49,7 +49,7 @@ Paths are relative to the repository root. GitHub org in registry URLs: `tmtrckr
 ## BRAND MARK
 - "Your day as a ring": blue `#2563eb` tile (rx 112 of 512), a ring of white, blue-300, amber and faded segments, one hand. Source: `public/favicon.svg` (copy in `assets/`), used for favicon, app icon, sidebar (40px), About (80px) and splash (80px with a white 25% hairline).
 - Wordmark: the mark + "TimeTracker" in bold, tracking tight.
-- Tray icon (`assets/tray/`, rules in `backend/icons/tray/README.md`): layered at runtime. One base, `tracking` (the mark) or `paused` (grey tile, pause bars); at most one bottom-right badge, `badge-listening` (red dot) or `badge-attention` (orange triangle). Each state is named in the tooltip: "TimeTracker — Paused · Listening".
+- Tray icon (`assets/tray/`, rules in `backend/icons/tray/README.md`): one whole picture per state. Outline and colour say what transcription does (rounded square off, red circle listening, orange diamond problem); the symbol says whether time is tracked (ring and hand, or pause bars). Never a small corner badge. Each state is named in the tooltip: "TimeTracker — Paused · Listening".
 
 ## SCREENS
 - **Transcripts** (sidebar, after History, `ScrollText`): title row with subtitle, date input and `secondary sm` "Delete All"; one `Card` per session (time range, delete), lines of time (64px, 80px in 12h), `me` info / `them` neutral badge, 14px text, 12px gap; `ConfirmDialog` to delete; `EmptyState` for an empty day.

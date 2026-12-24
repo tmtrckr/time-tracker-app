@@ -199,7 +199,7 @@ const BehaviourCard: React.FC<{ config: CaptureConfig; onChange: (patch: Partial
         checked={config.save_audio}
         onChange={(save_audio) => onChange({ save_audio })}
         label="Save Audio"
-        description="Keep the sound of each phrase, yours and other people's, unencrypted in the “audio” folder of TimeTracker's data directory. Deleted together with its transcript"
+        description="Keep the sound of each phrase, yours and other people's, unencrypted in the “audio” folder of TimeTracker's data directory. Kept even when a phrase gives no text, and deleted with the transcripts"
       />
       <label className="block">
         <span className={labelClass}>Keep Transcripts (days)</span>
@@ -273,7 +273,10 @@ export const TranscriptionSettings: React.FC = () => {
       <ModelCatalog config={current} onLanguageChange={(language) => change({ language })} />
       <BehaviourCard config={current} onChange={change} />
       <SettingsCard title="Data">
-        <p className="text-sm text-gray-600 dark:text-gray-400">Transcripts are stored in TimeTracker's database on this computer</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Transcripts are stored in TimeTracker's database on this computer. Deleting them all also deletes all saved audio,
+          including recordings that have no transcript line
+        </p>
         <Button type="button" variant="danger" disabled={deleteAll.isPending} onClick={() => setAskDelete(true)}>
           {deleteAll.isPending ? 'Deleting...' : 'Delete All Transcripts'}
         </Button>
@@ -294,7 +297,7 @@ export const TranscriptionSettings: React.FC = () => {
           onConfirm={() => deleteAll.mutate(undefined, { onSuccess: () => showSuccess('All transcripts deleted') })}
           onClose={() => setAskDelete(false)}
         >
-          <p>Every transcript on this computer is deleted. This cannot be undone.</p>
+          <p>Every transcript and saved recording on this computer is deleted. This cannot be undone.</p>
         </ConfirmDialog>
       )}
     </div>
