@@ -11,6 +11,7 @@ pub struct SettingsResponse {
     pub idle_prompt_threshold_minutes: i64,
     pub autostart: bool,
     pub minimize_to_tray: bool,
+    pub start_in_tray: bool,
     pub show_notifications: bool,
     pub enable_marketplace: bool,
     pub date_format: String,
@@ -83,6 +84,10 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsResponse, Stri
             .get("minimize_to_tray")
             .map(|v| v == "true")
             .unwrap_or(false),
+        start_in_tray: settings
+            .get("start_in_tray")
+            .map(|v| v == "true")
+            .unwrap_or(false),
         show_notifications: settings
             .get("show_notifications")
             .map(|v| v == "true")
@@ -125,6 +130,7 @@ pub fn update_settings(
     settings_map.insert("idle_prompt_threshold_minutes".to_string(), (idle_prompt_threshold_secs / 60).to_string());
     settings_map.insert("autostart".to_string(), settings.autostart.to_string());
     settings_map.insert("minimize_to_tray".to_string(), settings.minimize_to_tray.to_string());
+    settings_map.insert("start_in_tray".to_string(), settings.start_in_tray.to_string());
     settings_map.insert("show_notifications".to_string(), settings.show_notifications.to_string());
     settings_map.insert("enable_marketplace".to_string(), settings.enable_marketplace.to_string());
     settings_map.insert("date_format".to_string(), settings.date_format);

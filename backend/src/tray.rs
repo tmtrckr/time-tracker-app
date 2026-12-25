@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, CustomMenuItem, Icon, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu,
-    SystemTrayMenuItem,
+    SystemTrayMenuItem, Window,
 };
 
 const APP_NAME: &str = "TimeTracker";
@@ -219,15 +219,20 @@ pub fn set_capture(app: &AppHandle, payload: &serde_json::Value) {
     }
 }
 
+/// Brings the main window back, from the tray or from a minimized state.
+pub fn show_window(app: &AppHandle) -> Option<Window> {
+    let window = app.get_window("main")?;
+    window.show().ok();
+    window.unminimize().ok();
+    window.set_focus().ok();
+    Some(window)
+}
+
 /// Handle tray events
 pub fn handle_tray_event(app: &AppHandle, event: SystemTrayEvent) {
     match event {
         SystemTrayEvent::LeftClick { .. } => {
-            // Show/focus main window on left click
-            if let Some(window) = app.get_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
-            }
+            show_window(app);
         }
         SystemTrayEvent::MenuItemClick { id, .. } => {
             handle_menu_click(app, &id);
@@ -261,33 +266,25 @@ fn handle_menu_click(app: &AppHandle, id: &str) {
             app.exit(0);
         }
         "dashboard" => {
-            if let Some(window) = app.get_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
+            if let Some(window) = show_window(app) {
                 // Emit event to switch to dashboard view
                 window.emit("navigate", "dashboard").ok();
             }
         }
         "reports" => {
-            if let Some(window) = app.get_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
+            if let Some(window) = show_window(app) {
                 // Emit event to switch to reports view
                 window.emit("navigate", "reports").ok();
             }
         }
         "settings" => {
-            if let Some(window) = app.get_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
+            if let Some(window) = show_window(app) {
                 // Emit event to switch to settings view
                 window.emit("navigate", "settings").ok();
             }
         }
         "start_activity" => {
-            if let Some(window) = app.get_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
+            if let Some(window) = show_window(app) {
                 // Emit event to open manual entry dialog
                 window.emit("open-manual-entry", ()).ok();
             }

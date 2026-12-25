@@ -70,6 +70,7 @@ const defaultSettings: Settings = {
   idle_prompt_threshold_minutes: 5,
   autostart: false,
   minimize_to_tray: false,
+  start_in_tray: false,
   show_notifications: true,
   date_format: 'YYYY-MM-DD',
   time_format: '24h',

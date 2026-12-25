@@ -27,6 +27,12 @@ fn manage_services<R: tauri::Runtime>(app: &impl Manager<R>, capture: Arc<captur
     app.manage(server);
 }
 
+fn setting_on(window: &tauri::Window, key: &str) -> bool {
+    window
+        .try_state::<commands::AppState>()
+        .is_some_and(|state| matches!(state.db.get_setting(key), Ok(Some(value)) if value == "true"))
+}
+
 fn main() {
     // Get data directory
     let data_dir = dirs::data_dir()
@@ -69,30 +75,32 @@ fn main() {
             tray::handle_tray_event(app, event);
         })
         .on_window_event(|event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event.event() {
-                // Check if minimize to tray is enabled
-                if let Some(state) = event.window().app_handle().try_state::<commands::AppState>() {
-                    if let Ok(Some(minimize_to_tray)) = state.db.get_setting("minimize_to_tray")
-                        .map(|v: Option<String>| v.map(|s: String| s == "true"))
-                    {
-                        if minimize_to_tray {
-                            // Hide window instead of closing
-                            event.window().hide().ok();
-                            api.prevent_close();
-                            return;
-                        }
+            let window = event.window();
+            match event.event() {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    if setting_on(window, "minimize_to_tray") {
+                        window.hide().ok();
+                        api.prevent_close();
+                        return;
                     }
-                    
                     // The app is closing: stop listening first
-                    if let Some(capture) = event.window().try_state::<Arc<capture::Manager>>() {
+                    if let Some(capture) = window.try_state::<Arc<capture::Manager>>() {
                         capture.shutdown();
                     }
-
                     // Stop tracker before closing
-                    if let Ok(Some(tracker)) = state.tracker.lock().map(|t| t.clone()) {
-                        tracker.stop();
+                    if let Some(state) = window.try_state::<commands::AppState>() {
+                        if let Ok(Some(tracker)) = state.tracker.lock().map(|t| t.clone()) {
+                            tracker.stop();
+                        }
                     }
                 }
+                // Minimizing has no event of its own; it arrives as a resize.
+                tauri::WindowEvent::Resized(_) => {
+                    if window.is_minimized().unwrap_or(false) && setting_on(window, "minimize_to_tray") {
+                        window.hide().ok();
+                    }
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -238,8 +246,7 @@ fn main() {
                             "started_at": started_at
                         }))
                         .ok();
-                    window.show().ok();
-                    window.set_focus().ok();
+                    tray::show_window(&app_handle_for_tracker);
                 }
             });
 
@@ -331,6 +338,13 @@ fn main() {
                     }
                 }
             });
+
+            // The window is created hidden, so that starting in the tray never flashes it.
+            if let Some(window) = app.get_window("main") {
+                if !setting_on(&window, "start_in_tray") {
+                    tray::show_window(&app_handle);
+                }
+            }
 
             Ok(())
         })

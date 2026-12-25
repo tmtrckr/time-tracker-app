@@ -5,10 +5,7 @@ use tauri::{AppHandle, Manager};
 /// Show main window
 #[tauri::command]
 pub fn show_main_window(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_window("main") {
-        window.show().map_err(|e| e.to_string())?;
-        window.set_focus().map_err(|e| e.to_string())?;
-    }
+    crate::tray::show_window(&app);
     Ok(())
 }
 
@@ -36,8 +33,7 @@ pub fn show_idle_prompt(
                 "started_at": idle_start
             }))
             .map_err(|e| e.to_string())?;
-        window.show().map_err(|e| e.to_string())?;
-        window.set_focus().map_err(|e| e.to_string())?;
+        crate::tray::show_window(&app);
     }
     Ok(())
 }

@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Transcription (off by default): speech from the microphone and the computer's sound output is turned into text locally and stored for 30 days by default. Audio is saved only with **Save Audio** (off by default), and kept as long as transcripts. See [docs/transcription.md](docs/transcription.md)
 - Speech counts as activity, so listening in a meeting no longer marks you idle (can be turned off)
 - Downloadable speech models: Parakeet Ultra (default), Parakeet TDT 0.6B v3 and v2, Moonshine Base, SenseVoice Small, or your own local model
+- **Start in Tray** setting: open in the system tray without showing the window
 - Tray "Listening" indicator with "Stop listening"
 - Agent access over MCP through the `tt-mcp` bridge (off by default), with separate switches for transcripts and for changes, a token, a rate limit and an access log. See [docs/agents-mcp.md](docs/agents-mcp.md)
 
 ### Changed
+- **Minimize to Tray** now applies to the minimize button as well as to closing the window
 - Transcription favours accuracy over speed: longer phrases (2 s pause, 30 s limit), and up to 10 minutes of audio can wait in memory instead of being dropped after 30 seconds
 - The database schema is now version 14; existing data is migrated on first start
 - New app icon, also used in the sidebar, splash screen and Settings > About. The tray icon now shows its state: tracking or paused, plus a badge while transcription listens or has a problem

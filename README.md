@@ -490,7 +490,8 @@ Optimized with indexes for faster queries:
   - Minimum: 60 seconds
 - **Polling Interval**: How often to check active window (default: 5 seconds)
 - **Auto-start**: Start with system (Windows/macOS/Linux)
-- **Minimize to Tray**: Keep running in background
+- **Minimize to Tray**: Closing or minimizing the window keeps the app running in the system tray (default: off)
+- **Start in Tray**: Start without showing the window; open it from the tray icon (default: off)
 - **Show Notifications**: Enable/disable system notifications (default: enabled)
 - **Date Format**: Customize date display format (default: `YYYY-MM-DD`)
 - **Time Format**: Choose between 12-hour or 24-hour format (default: `24h`)

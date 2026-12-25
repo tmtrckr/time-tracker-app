@@ -52,6 +52,7 @@ export interface Settings {
   idle_prompt_threshold_minutes: number;
   autostart: boolean;
   minimize_to_tray: boolean;
+  start_in_tray: boolean;
   show_notifications: boolean;
   date_format: string;
   time_format: '12h' | '24h';

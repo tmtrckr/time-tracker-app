@@ -31,12 +31,17 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
         />
         
         <Toggle
-          checked={('minimizeToTray' in localSettings ? (localSettings as SettingsType & { minimizeToTray?: boolean }).minimizeToTray : undefined) ?? localSettings.minimize_to_tray}
-          onChange={(checked) => {
-            onSettingChange('minimizeToTray' as keyof SettingsType, checked as SettingsType[keyof SettingsType]);
-          }}
+          checked={localSettings.minimize_to_tray}
+          onChange={(checked) => onSettingChange('minimize_to_tray', checked)}
           label="Minimize to Tray"
-          description="Minimize to system tray when closing window"
+          description="Closing or minimizing the window keeps TimeTracker running in the system tray"
+        />
+        
+        <Toggle
+          checked={localSettings.start_in_tray}
+          onChange={(checked) => onSettingChange('start_in_tray', checked)}
+          label="Start in Tray"
+          description="Start in the system tray without showing the window"
         />
         
         <Toggle
