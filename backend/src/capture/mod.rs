@@ -664,8 +664,15 @@ impl Manager {
     pub fn delete_session(&self, id: i64) -> Result<(), String> {
         let mut shared = self.shared.lock().unwrap();
         let span = self.db.session_span(id).map_err(text)?;
+        // An interrupted session reaches to the next one, but the sidecar running now has no session until its first
+        // line: what it has recorded is not this session's.
+        let until = match shared.live.started_ms {
+            launched if launched > 0 && shared.live.session != Some(id) => launched - 1,
+            _ => i64::MAX,
+        };
         // The audio first: if it cannot be deleted, the transcript stays and the user can try again.
         if let Some((from, to)) = span {
+            let to = to.min(until);
             audio::delete(&self.audio_dir, |at, _| (from..=to).contains(&at)).map_err(text)?;
         }
         self.db.delete_session(id).map_err(text)?;
@@ -1101,6 +1108,25 @@ mod tests {
         let id = manager.transcripts(0, i64::MAX, None).unwrap()[0].session_id;
         manager.delete_session(id).unwrap();
         assert!(!file(textless).exists());
+        manager.shutdown();
+    }
+
+    #[test]
+    fn deleting_an_interrupted_session_spares_the_new_launch() {
+        let fixture = Fixture::new();
+        let audio = fixture.data_dir.join("audio");
+        std::fs::create_dir_all(&audio).unwrap();
+        let file = |at: i64| audio.join(format!("{at}-mic.wav"));
+        let before = now_ms() - 60_000;
+        // Never ended: the app died.
+        let id = fixture.db.start_session("m", None, None, before).unwrap();
+        std::fs::write(file(before), b"x").unwrap();
+        let manager = fixture.manager(&format!("{}#wait-stop\n", listening()));
+        turn_on(&manager);
+        let heard = now_ms();
+        std::fs::write(file(heard), b"x").unwrap();
+        manager.delete_session(id).unwrap();
+        assert!(!file(before).exists() && file(heard).exists());
         manager.shutdown();
     }
 

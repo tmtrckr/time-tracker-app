@@ -14,19 +14,24 @@ fn recording(name: &str) -> Option<(i64, Source)> {
     Some((ms.parse().ok()?, Source::parse(source)?))
 }
 
-/// Deletes the recordings `doomed` picks.
+/// Deletes the recordings `doomed` picks. One that cannot be deleted does not spare the rest; the first failure is
+/// returned.
 pub fn delete(dir: &Path, mut doomed: impl FnMut(i64, Source) -> bool) -> std::io::Result<()> {
     let entries = match std::fs::read_dir(dir) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         entries => entries?,
     };
+    let mut outcome = Ok(());
     for entry in entries {
         let entry = entry?;
         if entry.file_name().to_str().and_then(recording).is_some_and(|(at, source)| doomed(at, source)) {
-            std::fs::remove_file(entry.path())?;
+            match std::fs::remove_file(entry.path()) {
+                Err(e) if e.kind() != ErrorKind::NotFound => outcome = outcome.and(Err(e)),
+                _ => {}
+            }
         }
     }
-    Ok(())
+    outcome
 }
 
 /// Deletes the recording of one phrase, if there is one.
@@ -40,6 +45,20 @@ pub fn remove(dir: &Path, started_at_ms: i64, source: Source) -> std::io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_stuck_recording_does_not_spare_the_others() {
+        let dir = std::env::temp_dir().join(format!("tt-audio-stuck-{}", std::process::id()));
+        // A directory with a recording's name: `remove_file` refuses it on every platform.
+        let names: Vec<_> = (1..=5).map(|at| dir.join(format!("{at}-mic.wav"))).collect();
+        std::fs::create_dir_all(&names[2]).unwrap();
+        for file in names.iter().enumerate().filter(|(i, _)| *i != 2).map(|(_, f)| f) {
+            std::fs::write(file, b"x").unwrap();
+        }
+        assert!(delete(&dir, |_, _| true).is_err());
+        assert_eq!(names.iter().filter(|f| f.exists()).collect::<Vec<_>>(), [&names[2]]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn deletes_only_recordings_it_is_told_to() {
