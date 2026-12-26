@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Minimize to Tray** now applies to the minimize button as well as to closing the window
 - Transcription favours accuracy over speed: longer phrases (2 s pause, 30 s limit), and up to 10 minutes of audio can wait in memory instead of being dropped after 30 seconds
+- Short phrases (under 4 s) are joined with the next one of the same source before recognition, so their language is guessed less often wrong; short lines can appear up to about 15 seconds later
 - The database schema is now version 14; existing data is migrated on first start
 - New app icon, also used in the sidebar, splash screen and Settings > About. The tray icon now shows its state: tracking or paused, plus a badge while transcription listens or has a problem
 - Durations in summaries and lists show hours and minutes; seconds remain for the running History item and in tooltips

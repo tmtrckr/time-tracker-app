@@ -1,6 +1,6 @@
-//! From raw device audio to messages: per source a DSP thread (normalise to 16 kHz mono, VAD, segment) feeds one shared
-//! backlog; one worker transcribes at a time. Wall-clock times are `anchor + shift + sample index / 16000` per stream, so a
-//! segment's start and end are real times, whatever the device rate.
+//! From raw device audio to messages: per source a DSP thread (normalise to 16 kHz mono, VAD, segment, join short
+//! phrases) feeds one shared backlog; one worker transcribes at a time. Wall-clock times are
+//! `anchor + shift + sample index / 16000` per stream, so a segment's start and end are real times, whatever the device rate.
 use crate::backlog::Backlog;
 use crate::clock::now_ms;
 use crate::engine::Engine;
@@ -22,6 +22,22 @@ const ACTIVITY_FRAMES: u32 = 3;
 const ACTIVITY_EVERY_MS: u64 = 1000;
 /// No samples for this long is a hole in the audio (a loopback delivers nothing while nothing plays).
 const GAP: Duration = Duration::from_secs(1);
+/// The model guesses the wrong language on short phrases: one shorter than this waits for a neighbour.
+const JOIN_UNDER_MS: u64 = 4000;
+/// How long after its end a held phrase still takes the next one.
+const JOIN_WAIT_MS: u64 = 15_000;
+/// The most audio a joined phrase holds: the segmenter's own maximum.
+const JOIN_MAX_MS: u64 = 30_000;
+/// The pause between two joined phrases is kept as silence, at most this much of it.
+const JOIN_SILENCE_MS: u64 = 1000;
+
+fn audio_ms(samples: usize) -> u64 {
+    samples as u64 * 1000 / u64::from(TARGET_RATE)
+}
+
+fn audio_samples(ms: u64) -> usize {
+    (ms * u64::from(TARGET_RATE) / 1000) as usize
+}
 /// This long of exact zeros marks a source silent.
 const SILENT_SECONDS: u64 = 10;
 const LAG_WINDOW_MS: u64 = 10 * 60_000;
@@ -74,6 +90,52 @@ pub struct Job {
     pub end_ms: u64,
     /// When the VAD closed it: the start of the measured latency.
     pub closed_ms: u64,
+}
+
+/// Joins the short phrases of one source before they are queued. Pure: no threads, no clock.
+#[derive(Default)]
+struct Joiner {
+    held: Option<Job>,
+}
+
+impl Joiner {
+    /// The next closed phrase; returns what is ready to be queued, in order.
+    fn push(&mut self, next: Job) -> [Option<Job>; 2] {
+        let mut before = None;
+        let job = match self.held.take() {
+            Some(mut held) => {
+                let pause_ms = next.start_ms.saturating_sub(held.end_ms);
+                let joined = held.samples.len() + audio_samples(pause_ms.min(JOIN_SILENCE_MS));
+                if pause_ms <= JOIN_WAIT_MS && joined + next.samples.len() <= audio_samples(JOIN_MAX_MS) {
+                    held.samples.resize(joined, 0.0);
+                    held.samples.extend_from_slice(&next.samples);
+                    held.end_ms = next.end_ms;
+                    held.closed_ms = next.closed_ms;
+                    held
+                } else {
+                    before = Some(held);
+                    next
+                }
+            }
+            None => next,
+        };
+        if audio_ms(job.samples.len()) < JOIN_UNDER_MS {
+            self.held = Some(job);
+            [before, None]
+        } else {
+            [before, Some(job)]
+        }
+    }
+
+    /// The held phrase, once nothing followed it in time. A phrase still open in the segmenter may yet join it.
+    fn expire(&mut self, now_ms: u64, phrase_open: bool) -> Option<Job> {
+        self.held.take_if(|held| !phrase_open && now_ms.saturating_sub(held.end_ms) >= JOIN_WAIT_MS)
+    }
+
+    /// No more phrases will follow.
+    fn flush(&mut self) -> Option<Job> {
+        self.held.take()
+    }
 }
 
 /// A stream of device audio: one ring, one device format, one clock anchor. A device change starts a new stream.
@@ -262,7 +324,7 @@ impl Hub {
     // Save and queue a phrase; what the cap pushes out is counted now and reported when the queue has caught up.
     fn enqueue(&self, job: Job) {
         self.save_audio(&job);
-        let ms = job.end_ms.saturating_sub(job.start_ms).max(1);
+        let ms = audio_ms(job.samples.len()).max(1);
         let source = job.source;
         {
             let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
@@ -397,6 +459,11 @@ impl Dsp {
         self.segmenter.flush()
     }
 
+    /// Whether a phrase has started and not closed yet.
+    pub fn phrase_open(&self) -> bool {
+        self.segmenter.is_open()
+    }
+
     pub fn position_ms(&self) -> u64 {
         self.segmenter.position_ms()
     }
@@ -460,17 +527,24 @@ fn run_stream(source: Source, mut stream: NewStream, vad: &mut dyn Vad, hub: &Hu
     let mut last_samples = Instant::now();
     let mut in_gap = false;
     let mut zeros = 0u64;
-    let emit = |segments: &mut dyn Iterator<Item = Segment>, base_ms: u64| {
+    let mut joiner = Joiner::default();
+    let emit = |joiner: &mut Joiner, segments: &mut dyn Iterator<Item = Segment>, base_ms: u64| {
         for s in segments {
             let at = |sample: u64| base_ms + sample * 1000 / u64::from(TARGET_RATE);
             let (start_ms, end_ms) = (at(s.start_sample), at(s.end_sample));
             let job = Job { source, start_ms, end_ms, samples: s.samples, closed_ms: now_ms() };
-            hub.enqueue(job);
+            for ready in joiner.push(job).into_iter().flatten() {
+                hub.enqueue(ready);
+            }
         }
     };
     loop {
         if hub.stop.is_set() {
             break;
+        }
+        // Here, so that it also runs while a silent loopback delivers nothing.
+        if let Some(job) = joiner.expire(now_ms(), dsp.phrase_open()) {
+            hub.enqueue(job);
         }
         raw.clear();
         let n = stream.consumer.pop_into(&mut raw, chunk);
@@ -478,7 +552,7 @@ fn run_stream(source: Source, mut stream: NewStream, vad: &mut dyn Vad, hub: &Hu
             let ms = lost * 1000 / per_second;
             hub.add_dropped(source, ms);
             hub.send(Message::Drop { source, reason: "overflow".into(), ms });
-            emit(&mut dsp.gap().into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
+            emit(&mut joiner, &mut dsp.gap().into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
             shift_ms += ms;
         }
         if n == 0 {
@@ -487,7 +561,7 @@ fn run_stream(source: Source, mut stream: NewStream, vad: &mut dyn Vad, hub: &Hu
             }
             if !in_gap && anchor.is_some() && last_samples.elapsed() > GAP {
                 in_gap = true;
-                emit(&mut dsp.gap().into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
+                emit(&mut joiner, &mut dsp.gap().into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
             }
             std::thread::sleep(Duration::from_millis(10));
             continue;
@@ -513,11 +587,14 @@ fn run_stream(source: Source, mut stream: NewStream, vad: &mut dyn Vad, hub: &Hu
         if dsp.take_speech() {
             hub.note_activity(source, now_ms());
         }
-        emit(&mut segments.into_iter(), start + shift_ms);
+        emit(&mut joiner, &mut segments.into_iter(), start + shift_ms);
     }
-    // The end of the stream, or a stop: close the open phrase (AC5).
+    // The end of the stream, or a stop: close the open phrase (AC5) and queue what is held.
     let rest = dsp.finish(vad);
-    emit(&mut rest.into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
+    emit(&mut joiner, &mut rest.into_iter(), anchor.unwrap_or_else(now_ms) + shift_ms);
+    if let Some(job) = joiner.flush() {
+        hub.enqueue(job);
+    }
 }
 
 /// The single transcription worker. Ends once the hub is closed and the backlog is empty.
@@ -561,7 +638,7 @@ mod tests {
     }
 
     fn job(source: Source, ms: u64) -> Job {
-        Job { source, samples: Vec::new(), start_ms: 0, end_ms: ms, closed_ms: 0 }
+        Job { source, samples: vec![0.0; audio_samples(ms)], start_ms: 0, end_ms: ms, closed_ms: 0 }
     }
 
     #[test]
@@ -612,13 +689,83 @@ mod tests {
         Arc::get_mut(&mut hub).unwrap().audio_dir = Some(dir.clone());
         // One is pushed out of the backlog; the rest give no text or an engine error.
         for start_ms in [0, 1000, 2000, 3000] {
-            hub.enqueue(Job { source: Source::Mic, samples: vec![0.1; 16], start_ms, end_ms: start_ms + 1000, closed_ms: 0 });
+            hub.enqueue(Job { source: Source::Mic, samples: vec![0.1; audio_samples(1000)], start_ms, end_ms: start_ms + 1000, closed_ms: 0 });
         }
         hub.close();
         run_worker(Box::new(Deaf(false)), hub);
         assert!(!rx.try_iter().any(|m| matches!(m, Message::Segment { .. })));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn phrase(start_ms: u64, ms: u64) -> Job {
+        Job { source: Source::Mic, samples: vec![0.1; audio_samples(ms)], start_ms, end_ms: start_ms + ms, closed_ms: start_ms + ms }
+    }
+
+    /// What is queued, as (start, end, milliseconds of audio).
+    fn spans(jobs: impl IntoIterator<Item = Option<Job>>) -> Vec<(u64, u64, u64)> {
+        jobs.into_iter().flatten().map(|j| (j.start_ms, j.end_ms, audio_ms(j.samples.len()))).collect()
+    }
+
+    #[test]
+    fn short_phrases_are_joined_with_at_most_a_second_of_silence() {
+        let mut joiner = Joiner::default();
+        assert!(spans(joiner.push(phrase(0, 1000))).is_empty());
+        // A pause of 500 ms is kept as it was; one of 6 s shrinks to 1 s, and the joined phrase is long enough to go.
+        assert!(spans(joiner.push(phrase(1500, 1000))).is_empty());
+        let [None, Some(job)] = joiner.push(phrase(8500, 2000)) else { panic!("not queued at once") };
+        assert_eq!((job.start_ms, job.end_ms, job.closed_ms), (0, 10_500, 10_500));
+        assert_eq!(audio_ms(job.samples.len()), 1000 + 500 + 1000 + 1000 + 2000);
+        let second = audio_samples(2500);
+        assert_eq!(job.samples[audio_samples(1000)..audio_samples(1500)].iter().filter(|s| **s != 0.0).count(), 0);
+        assert_eq!(job.samples[second], 0.0);
+        assert_eq!(job.samples[audio_samples(3500)], 0.1);
+        assert!(joiner.flush().is_none());
+    }
+
+    #[test]
+    fn a_long_phrase_is_not_held() {
+        let mut joiner = Joiner::default();
+        assert_eq!(spans(joiner.push(phrase(0, 4000))), [(0, 4000, 4000)]);
+        assert!(joiner.flush().is_none());
+    }
+
+    #[test]
+    fn a_phrase_too_late_or_too_big_to_join_leaves_the_held_one_unchanged_before_it() {
+        let mut joiner = Joiner::default();
+        joiner.push(phrase(0, 1000));
+        // Starts more than 15 s after the end: the held one goes, this one is held in its turn.
+        assert_eq!(spans(joiner.push(phrase(16_001, 1000))), [(0, 1000, 1000)]);
+        // 1 s held + 1 s of silence + 28.5 s is over 30 s.
+        assert_eq!(spans(joiner.push(phrase(19_000, 28_500))), [(16_001, 17_001, 1000), (19_000, 47_500, 28_500)]);
+        // Exactly 15 s later and exactly 30 s of audio still join.
+        joiner.push(phrase(50_000, 1000));
+        assert_eq!(spans(joiner.push(phrase(66_000, 28_000))), [(50_000, 94_000, 30_000)]);
+    }
+
+    #[test]
+    fn a_held_phrase_expires_unless_the_next_one_is_still_being_said() {
+        let mut joiner = Joiner::default();
+        joiner.push(phrase(0, 1000));
+        assert!(joiner.expire(15_999, false).is_none());
+        assert!(joiner.expire(40_000, true).is_none(), "the open phrase may still join it");
+        assert_eq!(spans([joiner.expire(16_000, false)]), [(0, 1000, 1000)]);
+        assert!(joiner.flush().is_none());
+    }
+
+    #[test]
+    fn the_end_of_a_stream_queues_the_held_phrase() {
+        let (mut producer, consumer) = crate::ring::AudioRing::with_capacity(TARGET_RATE as usize * 4);
+        let mut audio = vec![0.4f32; TARGET_RATE as usize];
+        audio.resize(audio.len() * 2, 0.0);
+        producer.push(&audio);
+        drop(producer);
+        let (hub, _rx) = hub(60_000);
+        let stream = NewStream { consumer, rate: TARGET_RATE, channels: 1, anchor_ms: Some(1_000_000) };
+        run_stream(Source::Mic, stream, &mut EnergyVad::new(0.02), &hub);
+        hub.close();
+        assert_eq!(hub.next_job().map(|j| j.start_ms), Some(1_000_000));
+        assert!(hub.next_job().is_none());
     }
 
     #[test]

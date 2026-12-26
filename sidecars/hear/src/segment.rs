@@ -113,6 +113,11 @@ impl Segmenter {
         self.pos * 1000 / RATE as u64
     }
 
+    /// Whether a segment has started and not closed yet.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     /// The open segment at the end of the audio, if it holds enough speech.
     pub fn flush(&mut self) -> Option<Segment> {
         self.pre_roll.clear();

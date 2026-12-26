@@ -91,6 +91,7 @@ Transcripts are shown by day in the **Transcripts** view and per activity in **H
 ## Performance
 
 - Accuracy comes before speed. A phrase ends after a 2 second pause or at 30 seconds, so the model gets whole sentences. Phrases with less than 0.4 s of speech are dropped.
+- A phrase shorter than 4 seconds is held and joined with the next one from the same source, if that starts within 15 seconds and both fit in 30 seconds: short phrases on their own are often recognised in the wrong language. The joined phrase is one line, from the start of the first to the end of the last. A short line with nothing after it can therefore appear up to about 15 seconds later; nothing held is lost when you pause or stop.
 - The speech process runs below normal priority on at most half of the cores.
 - Audio waiting to be transcribed is held in memory, up to 10 minutes. Beyond that the oldest is dropped and the status shows how much. Pausing or stopping closes the devices at once and then spends up to 30 seconds transcribing what is waiting (status **Stopping**); if you resume or turn transcription on during that time, listening starts only when it has finished.
 - Pausing or turning transcription off closes the microphone at once, then finishes transcribing what was heard, for up to 30 seconds. Quitting the app does not wait: what was not yet transcribed is lost.
