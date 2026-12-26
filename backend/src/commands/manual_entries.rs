@@ -38,27 +38,6 @@ pub fn get_manual_entries(
         .map_err(|e: rusqlite::Error| e.to_string())
 }
 
-/// Submit idle activity (from idle prompt)
-/// Updates the existing idle activity with category and description instead of creating a manual entry
-#[tauri::command]
-pub fn submit_idle_activity(
-    state: State<'_, AppState>,
-    category_id: i64,
-    comment: Option<String>,
-    started_at: i64,
-) -> Result<(), String> {
-    state
-        .db
-        .update_idle_activity(
-            started_at,
-            category_id,
-            comment.as_deref(),
-        )
-        .map_err(|e: rusqlite::Error| e.to_string())?;
-
-    Ok(())
-}
-
 /// Create manual entry
 #[tauri::command]
 pub fn create_manual_entry(

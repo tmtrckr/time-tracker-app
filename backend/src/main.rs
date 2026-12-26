@@ -6,6 +6,7 @@ mod capture;
 mod commands;
 mod database;
 mod idle;
+mod idle_prompt;
 mod mcp;
 mod plugin_system;
 mod speech;
@@ -15,6 +16,7 @@ mod window;
 
 use commands::AppState;
 use database::Database;
+use idle_prompt::CloseAction;
 use plugin_system::{PluginRegistry, ExtensionRegistry};
 use plugin_system::loader::PluginLoader;
 use std::sync::{Arc, Mutex};
@@ -69,6 +71,7 @@ fn main() {
     // Build Tauri application
     tauri::Builder::default()
         .manage(app_state)
+        .manage(Mutex::new(idle_prompt::PromptQueue::default()))
         .manage(Arc::clone(&tray_state))
         .system_tray(tray::create_tray())
         .on_system_tray_event(|app, event| {
@@ -78,25 +81,36 @@ fn main() {
             let window = event.window();
             match event.event() {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
-                    if setting_on(window, "minimize_to_tray") {
-                        window.hide().ok();
-                        api.prevent_close();
-                        return;
-                    }
-                    // The app is closing: stop listening first
-                    if let Some(capture) = window.try_state::<Arc<capture::Manager>>() {
-                        capture.shutdown();
-                    }
-                    // Stop tracker before closing
-                    if let Some(state) = window.try_state::<commands::AppState>() {
-                        if let Ok(Some(tracker)) = state.tracker.lock().map(|t| t.clone()) {
-                            tracker.stop();
+                    match idle_prompt::close_action(window.label(), setting_on(window, "minimize_to_tray")) {
+                        CloseAction::SkipPrompt => {
+                            api.prevent_close();
+                            idle_prompt::skip_shown(&window.app_handle());
+                        }
+                        CloseAction::HideToTray => {
+                            window.hide().ok();
+                            api.prevent_close();
+                        }
+                        CloseAction::Quit => {
+                            // The app is closing: stop listening first
+                            if let Some(capture) = window.try_state::<Arc<capture::Manager>>() {
+                                capture.shutdown();
+                            }
+                            // Stop tracker before closing
+                            if let Some(state) = window.try_state::<commands::AppState>() {
+                                if let Ok(Some(tracker)) = state.tracker.lock().map(|t| t.clone()) {
+                                    tracker.stop();
+                                }
+                            }
+                            // An open prompt window would keep the stopped app alive.
+                            if window.app_handle().get_window(idle_prompt::WINDOW).is_some() {
+                                window.app_handle().exit(0);
+                            }
                         }
                     }
                 }
                 // Minimizing has no event of its own; it arrives as a resize.
                 tauri::WindowEvent::Resized(_) => {
-                    if window.is_minimized().unwrap_or(false) && setting_on(window, "minimize_to_tray") {
+                    if window.label() == "main" && window.is_minimized().unwrap_or(false) && setting_on(window, "minimize_to_tray") {
                         window.hide().ok();
                     }
                 }
@@ -126,7 +140,6 @@ fn main() {
             commands::get_manual_entries,
             commands::start_manual_entry,
             commands::stop_manual_entry,
-            commands::submit_idle_activity,
             commands::get_today_total,
             commands::get_setting,
             commands::set_setting,
@@ -153,7 +166,10 @@ fn main() {
             commands::export_to_json,
             commands::show_main_window,
             commands::hide_main_window,
-            commands::show_idle_prompt,
+            commands::idle_prompt_state,
+            commands::idle_prompt_save,
+            commands::idle_prompt_skip,
+            commands::idle_prompt_open_settings,
             // Domain commands
             commands::get_top_domains,
             // Plugin commands
@@ -237,16 +253,11 @@ fn main() {
             // Clone app handle for the closure (needed because it's also used for tray)
             let app_handle_for_tracker = app_handle.clone();
             
-            tracker.start(move |idle_duration_seconds, started_at| {
-                // Emit idle-return event to frontend
-                if let Some(window) = app_handle_for_tracker.get_window("main") {
-                    window
-                        .emit("idle-return", serde_json::json!({ 
-                            "duration_seconds": idle_duration_seconds,
-                            "started_at": started_at
-                        }))
-                        .ok();
-                    tray::show_window(&app_handle_for_tracker);
+            let prompt_tracker = Arc::clone(&tracker);
+            tracker.start(move |duration_seconds, started_at| {
+                if prompt_tracker.prompts_for(duration_seconds) {
+                    let absence = idle_prompt::Absence { started_at, duration_seconds };
+                    idle_prompt::present(&app_handle_for_tracker, absence);
                 }
             });
 

@@ -64,7 +64,9 @@ const Settings: React.FC<SettingsProps> = () => {
 
   // Handle scroll to idle prompt threshold
   useEffect(() => {
-    if (scrollToIdlePromptThreshold && activeTab === 'general') {
+    if (scrollToIdlePromptThreshold && activeTab !== 'general') {
+      setActiveTab('general');
+    } else if (scrollToIdlePromptThreshold) {
       const timer = setTimeout(() => {
         const element = document.getElementById('idle-prompt-threshold');
         if (element) {

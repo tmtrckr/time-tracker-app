@@ -9,7 +9,6 @@ import { useTauriListen } from './useTauriListen';
 const VALID_VIEWS: View[] = ['dashboard', 'history', 'transcripts', 'reports', 'settings', 'marketplace'];
 
 interface UseTauriEventsOptions {
-  onIdleReturn?: (durationSeconds: number, startedAt: number) => void;
   onActivityUpdate?: () => void;
   onNavigate?: (view: View) => void;
   onOpenManualEntry?: () => void;
@@ -19,7 +18,6 @@ interface UseTauriEventsOptions {
 
 export function useTauriEvents(options: UseTauriEventsOptions = {}) {
   const {
-    onIdleReturn,
     onActivityUpdate,
     onNavigate,
     onOpenManualEntry,
@@ -33,7 +31,6 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
   });
 
   useEffect(() => {
-    let unlistenIdleReturn: (() => void) | undefined;
     let unlistenActivityUpdate: (() => void) | undefined;
     let unlistenNavigate: (() => void) | undefined;
     let unlistenOpenManualEntry: (() => void) | undefined;
@@ -42,24 +39,6 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
 
     const setupListeners = async () => {
       try {
-        // Listen for idle return events from Tauri backend
-        unlistenIdleReturn = await listen<{ duration_seconds: number; started_at: number }>(
-          'idle-return',
-          (event) => {
-            const store = useStore.getState();
-            const settings = store.settings;
-            const idleDurationSeconds = event.payload.duration_seconds;
-            const idlePromptThresholdSeconds = (settings.idle_prompt_threshold_minutes || 5) * 60;
-
-            // Filter by prompt threshold: only show prompt for periods >= threshold
-            if (idleDurationSeconds < idlePromptThresholdSeconds) {
-              return;
-            }
-
-            onIdleReturn?.(idleDurationSeconds, event.payload.started_at);
-          }
-        );
-
         // Listen for activity updates
         unlistenActivityUpdate = await listen('activity-updated', () => {
           onActivityUpdate?.();
@@ -125,12 +104,11 @@ export function useTauriEvents(options: UseTauriEventsOptions = {}) {
     setupListeners();
 
     return () => {
-      if (unlistenIdleReturn) unlistenIdleReturn();
       if (unlistenActivityUpdate) unlistenActivityUpdate();
       if (unlistenNavigate) unlistenNavigate();
       if (unlistenOpenManualEntry) unlistenOpenManualEntry();
       if (unlistenStartThinkingMode) unlistenStartThinkingMode();
       if (unlistenTogglePause) unlistenTogglePause();
     };
-  }, [onIdleReturn, onActivityUpdate, onNavigate, onOpenManualEntry, onStartThinkingMode, onTogglePause]);
+  }, [onActivityUpdate, onNavigate, onOpenManualEntry, onStartThinkingMode, onTogglePause]);
 }

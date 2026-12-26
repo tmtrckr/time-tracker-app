@@ -4679,7 +4679,7 @@ dependencies = [
 
 [[package]]
 name = "time-tracker-app"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "active-win-pos-rs",
  "auto-launch",
@@ -4712,7 +4712,7 @@ dependencies = [
 
 [[package]]
 name = "time-tracker-plugin-sdk"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "indexmap 2.13.0",
  "serde",
@@ -4959,7 +4959,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tt-capture-proto"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "dirs 5.0.1",
  "serde",
@@ -4968,7 +4968,7 @@ dependencies = [
 
 [[package]]
 name = "tt-hear"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "audioadapter-buffers",
  "cpal",
@@ -4984,7 +4984,7 @@ dependencies = [
 
 [[package]]
 name = "tt-mcp"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "interprocess",
  "serde_json",

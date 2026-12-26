@@ -206,6 +206,11 @@ impl Tracker {
         *self.prompt_threshold_secs.lock().unwrap() = secs;
     }
 
+    /// Whether a return after this long asks what the user was doing
+    pub fn prompts_for(&self, duration_seconds: u64) -> bool {
+        duration_seconds >= *self.prompt_threshold_secs.lock().unwrap()
+    }
+
     /// Check if tracker is running
     pub fn is_running(&self) -> bool {
         self.running.load(Ordering::SeqCst)
@@ -287,7 +292,7 @@ impl Tracker {
     }
 
     /// Start the tracking loop
-    /// Returns a callback function to trigger idle return prompt
+    /// `on_idle_return` runs on the tracking thread at each return from an idle period
     /// Callback receives: (idle_duration_seconds, started_at_timestamp)
     pub fn start<F>(&self, on_idle_return: F)
     where
@@ -339,7 +344,7 @@ impl Tracker {
                         }
                         IdleAction::Exit { start, prompt } => {
                             idle.store(false, Ordering::SeqCst);
-                            // The frontend decides whether to show the prompt (threshold and preferences).
+                            // The callback applies the prompt threshold (`prompts_for`).
                             if prompt {
                                 on_idle_return((now - start) as u64, start);
                             }
@@ -406,6 +411,22 @@ mod tests {
         tracker.resume();
         tracker.resume();
         assert_eq!(*heard.lock().unwrap(), [true, false]);
+    }
+
+    #[test]
+    fn prompts_only_for_absences_of_at_least_the_prompt_threshold() {
+        let tracker = tracker();
+        assert!(!tracker.prompts_for(299));
+        assert!(tracker.prompts_for(300));
+    }
+
+    #[test]
+    fn a_changed_prompt_threshold_applies_to_the_next_return() {
+        let tracker = tracker();
+        tracker.set_prompt_threshold(600);
+        assert!(!tracker.prompts_for(400));
+        tracker.set_prompt_threshold(90);
+        assert!(tracker.prompts_for(90));
     }
 
     #[test]

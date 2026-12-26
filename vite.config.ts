@@ -26,7 +26,10 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: "es2022",
     rollupOptions: {
-      input: path.resolve(__dirname, 'index.html'),
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        idlePrompt: path.resolve(__dirname, 'idle-prompt.html'),
+      },
     },
   },
 
@@ -58,7 +61,7 @@ export default defineConfig(({ mode }) => ({
     // Exclude large dependencies that don't need pre-bundling
     exclude: [],
     // Optimize entry points - this helps Vite discover dependencies early
-    entries: ['./frontend/main.tsx'],
+    entries: ['./frontend/main.tsx', './frontend/idlePrompt.tsx'],
     // Use esbuild for faster pre-bundling
     esbuildOptions: {
       target: 'es2022',

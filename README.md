@@ -8,7 +8,7 @@ A desktop application for automatic time tracking that shows where your work tim
 
 ### Core Features
 - **Automatic Tracking**: Tracks active window (application + title) using native APIs
-- **Smart Idle Detection**: Detects inactivity and prompts for activity classification
+- **Smart Idle Detection**: Detects inactivity and, after a long enough absence, asks what you were doing in a [small window of its own](#returning-from-idle)
 - **Manual Entry**: Quick entry from system tray for meetings, thinking time, calls, breaks, personal time. Supports project and task assignment.
 - **Categorization**: Auto-categorize activities with customizable rules (supports wildcard patterns)
 - **Reports & Analytics**: Daily/weekly/monthly reports with charts, hourly activity breakdown
@@ -17,6 +17,19 @@ A desktop application for automatic time tracking that shows where your work tim
 - **System Tray Integration**: Minimize to tray, pause/resume tracking, quick navigation to views
 - **Autostart**: Start automatically with system (Windows/macOS/Linux)
 - **Keyboard Shortcuts**: Quick navigation and actions via keyboard (see Keyboard Shortcuts section)
+
+### Returning from Idle
+
+When you come back after being away for at least the **Idle Prompt Threshold** (default: 5 minutes), a small window appears in the centre of the screen and asks what you were doing. After a shorter absence, nothing appears.
+
+- **Your work is not interrupted**: the window stays on top, but keyboard focus stays in the application you are using.
+- **The main window stays as it was**: open, minimized or hidden in the tray.
+- **Answer**: pick a category, add a comment if you like, and click **Save**.
+- **Skip**: click **Skip**, close the window, or press `Esc` while it has focus. The time stays uncategorized and tracking continues.
+- **Several absences**: an unanswered prompt waits. Later ones queue behind it and are asked one at a time, oldest first.
+- **Change the threshold**: the settings link in the prompt skips the current absence and opens **Settings → General**. Queued prompts stay queued.
+
+Prompts left unanswered when you quit the app do not come back; that time stays uncategorized.
 
 ### Professional Features ✅
 
@@ -486,7 +499,7 @@ Optimized with indexes for faster queries:
 - **Idle Threshold**: Time before considering user idle (default: 2 minutes / 120 seconds)
   - Minimum: 30 seconds
   - Stored with second-level precision for accuracy
-- **Idle Prompt Threshold**: Time before prompting user to classify idle time (default: 5 minutes / 300 seconds)
+- **Idle Prompt Threshold**: Shortest absence after which the [idle prompt](#returning-from-idle) appears (default: 5 minutes / 300 seconds)
   - Minimum: 60 seconds
 - **Polling Interval**: How often to check active window (default: 5 seconds)
 - **Auto-start**: Start with system (Windows/macOS/Linux)

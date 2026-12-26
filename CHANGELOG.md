@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.6.0]
+
+### Changed
+- The idle prompt now opens in a small window of its own, on top of other windows and without taking keyboard focus. The main window stays as it was: open, minimized or hidden in the tray
+- Unanswered idle prompts are asked one at a time, oldest first, instead of the newest replacing the one on screen. Closing the prompt or pressing `Esc` works like **Skip**
+
+### Fixed
+- Coming back after a short absence no longer brings up the window with no prompt in it
+
 ## [0.5.1]
 
 ### Added

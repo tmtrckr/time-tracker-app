@@ -6,6 +6,7 @@ import { useActivities } from './hooks/useActivities';
 import { useCategories } from './hooks/useCategories';
 import { usePluginFrontend } from './hooks/usePluginFrontend';
 import { useTauriEvents } from './hooks/useTauriEvents';
+import { useTauriListen } from './hooks/useTauriListen';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import Layout from './components/Layout/Layout';
 import Dashboard from './components/Dashboard/Dashboard';
@@ -14,16 +15,12 @@ import { Reports } from './components/Reports';
 import Transcripts from './components/Transcripts/Transcripts';
 import Settings from './components/Settings/Settings';
 import { Marketplace } from './components/Marketplace';
-import IdlePrompt from './components/IdlePrompt/IdlePrompt';
 import ManualEntryModal from './components/ManualEntry/ManualEntryModal';
 import type { ManualEntry } from './types';
 import type { PluginRoute } from './types/pluginFrontend';
 
 function App() {
   const [currentView, setCurrentView] = useState<View>('dashboard');
-  const [showIdlePrompt, setShowIdlePrompt] = useState(false);
-  const [idleDurationSeconds, setIdleDurationSeconds] = useState(0);
-  const [idleStartedAt, setIdleStartedAt] = useState<number>(0);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ManualEntry | null>(null);
 
@@ -62,14 +59,9 @@ function App() {
 
   // Listen for Tauri events
   useTauriEvents({
-    onIdleReturn: (durationSeconds, startedAt) => {
-      setIdleDurationSeconds(durationSeconds);
-      setIdleStartedAt(startedAt);
-      setShowIdlePrompt(true);
-    },
+    // Everything on screen may derive from activities: lists, totals and stats have their own keys.
     onActivityUpdate: () => {
-      refetchActivities();
-      queryClient.invalidateQueries({ queryKey: ['manualEntries'] });
+      queryClient.invalidateQueries();
     },
     onNavigate: (view) => {
       setCurrentView(view);
@@ -82,6 +74,14 @@ function App() {
     },
   });
 
+  // The idle prompt window's settings link
+  useTauriListen('open-idle-threshold', () => {
+    const { setScrollToIdlePromptThreshold, setSettingsActiveTab } = useStore.getState();
+    setSettingsActiveTab('general');
+    setScrollToIdlePromptThreshold(true);
+    setCurrentView('settings');
+  });
+
   // Handle keyboard shortcuts
   useKeyboardShortcuts({
     onNewManualEntry: () => {
@@ -91,29 +91,6 @@ function App() {
       setCurrentView(view);
     },
   });
-
-  const handleIdleSubmit = async (categoryId: number, comment?: string) => {
-    // Update existing idle activity with category and description
-    try {
-      const { invoke } = await import('@tauri-apps/api/tauri');
-      await invoke('submit_idle_activity', {
-        categoryId: categoryId,
-        comment: comment || null,
-        startedAt: idleStartedAt,
-      });
-      const { showSuccess } = await import('./utils/toast');
-      showSuccess('Idle activity updated');
-      refetchActivities();
-    } catch (error) {
-      const { handleApiError } = await import('./utils/toast');
-      handleApiError(error, 'Failed to update idle activity');
-    }
-    setShowIdlePrompt(false);
-  };
-
-  const handleIdleSkip = () => {
-    setShowIdlePrompt(false);
-  };
 
   const handleManualEntrySubmit = async (entry: {
     description: string;
@@ -240,22 +217,6 @@ function App() {
       >
         {renderView()}
       </Layout>
-
-      {/* Idle Prompt Modal */}
-      {showIdlePrompt && (
-        <IdlePrompt
-          durationSeconds={idleDurationSeconds}
-          onSubmit={handleIdleSubmit}
-          onSkip={handleIdleSkip}
-          onNavigateToSettings={() => {
-            const { setScrollToIdlePromptThreshold, setSettingsActiveTab } = useStore.getState();
-            setSettingsActiveTab('general');
-            setScrollToIdlePromptThreshold(true);
-            setCurrentView('settings');
-            setShowIdlePrompt(false);
-          }}
-        />
-      )}
 
       {/* Manual Entry Modal */}
       {(showManualEntry || editingEntry) && (
