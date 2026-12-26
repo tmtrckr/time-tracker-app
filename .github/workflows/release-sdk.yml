@@ -1,0 +1,43 @@
+name: Release SDK
+
+# Publishes the plugin SDK for a tag made by `node scripts/release.mjs sdk ...` (docs/releasing.md).
+# Requires the CARGO_REGISTRY_TOKEN repository secret (https://crates.io/settings/tokens).
+on:
+  push:
+    tags:
+      - 'plugin-sdk-v*'
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check tag against version files
+        run: node scripts/release.mjs check "$GITHUB_REF_NAME"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Test SDK
+        run: cargo test -p time-tracker-plugin-sdk
+
+      - name: Publish SDK to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p time-tracker-plugin-sdk

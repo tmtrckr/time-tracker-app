@@ -1,6 +1,7 @@
 [package]
 name = "time-tracker-plugin-sdk"
-version.workspace = true
+# Versioned on its own, not with the app: change it only via scripts/release.mjs.
+version = "0.5.0"
 authors.workspace = true
 license.workspace = true
 repository.workspace = true

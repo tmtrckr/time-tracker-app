@@ -449,7 +449,8 @@ time-tracker-app/
 ├── .github/                   # GitHub workflows
 │   └── workflows/
 │       ├── build.yml         # CI/CD build workflow
-│       └── release.yml       # Release workflow
+│       ├── release.yml       # App release (v* tags)
+│       └── release-sdk.yml   # Plugin SDK release (plugin-sdk-v* tags)
 │
 ├── package.json               # Node.js dependencies and scripts
 ├── vite.config.ts            # Vite configuration
@@ -847,3 +848,7 @@ Before contributing, make sure you have:
 - MSVC Build Tools (Windows) or equivalent build tools for your platform
 
 See the [Getting Started](#getting-started) section for detailed setup instructions.
+
+### Releasing
+
+Pushing to `main` only verifies. Releases are made with `node scripts/release.mjs app|sdk <version>`; see [docs/releasing.md](docs/releasing.md).

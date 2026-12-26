@@ -667,7 +667,7 @@ const result = await invoke('invoke_plugin_command', {
 
 ## Version Information
 
-- **SDK Crate Version**: `0.5.0` (published to crates.io with each app release)
+- **SDK Crate Version**: `0.5.0` (versioned independently of the app; published to crates.io from `plugin-sdk-v*` tags, see [Releasing](./releasing.md))
 - **`ABI_VERSION`**: part of the ABI fingerprint; bumped on any change to a public SDK type or trait
 
 ## Limitations

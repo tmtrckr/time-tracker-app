@@ -1,242 +1,78 @@
 name: Release
 
+# Releases an app tag made by `node scripts/release.mjs app ...` (docs/releasing.md).
+# It never edits, commits or bumps anything.
 on:
-  workflow_run:
-    workflows: ["Build & Type Check"]
-    types:
-      - completed
-    branches:
-      - main
-      - master
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version to release (e.g., 0.1.1)'
-        required: false
+      tag:
+        description: 'Existing tag to release (e.g. v0.6.0)'
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   prepare-release:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.head_branch == 'master') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-22.04
     outputs:
-      version: ${{ steps.get_version.outputs.version }}
-      tag_exists: ${{ steps.check_tag.outputs.exists }}
-      skip: ${{ steps.check_last_commit.outputs.skip }}
-      changelog: ${{ steps.changelog.outputs.changelog }}
-      previous_tag: ${{ steps.get_previous_tag.outputs.previous_tag }}
+      tag: ${{ steps.release.outputs.tag }}
+      previous_tag: ${{ steps.release.outputs.previous_tag }}
+      notes: ${{ steps.release.outputs.notes }}
     steps:
-      - name: Checkout code
+      - name: Checkout tag
         uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_branch || github.ref }}
-          fetch-tags: true
 
-      - name: Check if last commit is version bump
-        id: check_last_commit
-        run: |
-          LAST_COMMIT_MSG=$(git log -1 --pretty=%B)
-          
-          # Skip only if it's a version bump commit, not "Build" commits
-          if echo "$LAST_COMMIT_MSG" | grep -qE "^Bump version|^Release v|^chore\(release\)"; then
-            echo "skip=true" >> $GITHUB_OUTPUT
-            echo "Last commit is a version bump, skipping release"
-          else
-            echo "skip=false" >> $GITHUB_OUTPUT
-            echo "Last commit is not a version bump, proceeding with release"
-          fi
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
-      - name: Get current version from package.json
-        if: steps.check_last_commit.outputs.skip == 'false'
-        id: get_current_version
-        run: |
-          CURRENT_VERSION=$(node -p "require('./package.json').version")
-          echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
-          echo "Current version: $CURRENT_VERSION"
+      - name: Check tag against version files
+        run: node scripts/release.mjs check "$TAG"
 
-      - name: Get version from input (workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
-        id: get_input_version
+      - name: Release notes
+        id: release
         run: |
-          echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
-          echo "Version from input: ${{ github.event.inputs.version }}"
-
-      - name: Calculate next version
-        if: steps.check_last_commit.outputs.skip == 'false' && github.event_name != 'workflow_dispatch'
-        id: calculate_version
-        run: |
-          CURRENT_VERSION="${{ steps.get_current_version.outputs.current_version }}"
-          # Parse version (e.g., 0.1.0 -> 0.1.1)
-          IFS='.' read -ra VERSION_PARTS <<< "$CURRENT_VERSION"
-          MAJOR="${VERSION_PARTS[0]}"
-          MINOR="${VERSION_PARTS[1]}"
-          PATCH="${VERSION_PARTS[2]}"
-          
-          # Increment patch version
-          NEW_PATCH=$((PATCH + 1))
-          NEW_VERSION="${MAJOR}.${MINOR}.${NEW_PATCH}"
-          
-          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
-          echo "New version: $NEW_VERSION"
-
-      - name: Set version for release
-        id: set_version
-        run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version }}" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            VERSION="${{ steps.get_current_version.outputs.current_version }}"
-            IFS='.' read -ra VERSION_PARTS <<< "$VERSION"
-            MAJOR="${VERSION_PARTS[0]}"
-            MINOR="${VERSION_PARTS[1]}"
-            PATCH="${VERSION_PARTS[2]}"
-            NEW_PATCH=$((PATCH + 1))
-            NEW_VERSION="${MAJOR}.${MINOR}.${NEW_PATCH}"
-            echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-          else
-            echo "version=${{ steps.calculate_version.outputs.new_version }}" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Update version in package.json
-        if: steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          VERSION="${{ steps.set_version.outputs.version }}"
-          node << EOF
-          const fs = require('fs');
-          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          packageJson.version = "$VERSION";
-          fs.writeFileSync('package.json', JSON.stringify(packageJson, null, 2) + '\n');
-          EOF
-          echo "Updated package.json to version $VERSION"
-
-      - name: Update version in workspace Cargo.toml
-        if: steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          VERSION="${{ steps.set_version.outputs.version }}"
-          sed -i "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
-          echo "Updated workspace Cargo.toml to version $VERSION"
-
-      - name: Update version in backend Cargo.toml
-        if: steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          VERSION="${{ steps.set_version.outputs.version }}"
-          sed -i "s/^version = \".*\"/version = \"$VERSION\"/" backend/Cargo.toml
-          echo "Updated backend Cargo.toml to version $VERSION"
-
-      - name: Update version in tauri.conf.json
-        if: steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          VERSION="${{ steps.set_version.outputs.version }}"
-          node << EOF
-          const fs = require('fs');
-          const config = JSON.parse(fs.readFileSync('backend/tauri.conf.json', 'utf8'));
-          config.package.version = "$VERSION";
-          fs.writeFileSync('backend/tauri.conf.json', JSON.stringify(config, null, 2) + '\n');
-          EOF
-          echo "Updated tauri.conf.json to version $VERSION"
-
-      - name: Commit version update
-        if: steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json Cargo.toml backend/Cargo.toml backend/tauri.conf.json
-          git commit -m "Bump version to ${{ steps.set_version.outputs.version }} [skip ci]" || echo "No changes to commit"
-          git push || echo "Nothing to push"
-
-      - name: Get version for release
-        id: get_version
-        run: |
-          VERSION="${{ steps.set_version.outputs.version }}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Version for release: $VERSION"
-
-      - name: Check if tag exists
-        id: check_tag
-        run: |
-          if git rev-parse "v${{ steps.get_version.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Tag v${{ steps.get_version.outputs.version }} already exists"
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Tag v${{ steps.get_version.outputs.version }} does not exist"
-          fi
-
-      - name: Create tag
-        if: steps.check_tag.outputs.exists == 'false' && steps.check_last_commit.outputs.skip == 'false'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.get_version.outputs.version }}" -m "Release v${{ steps.get_version.outputs.version }}"
-          git push origin "v${{ steps.get_version.outputs.version }}"
-
-      - name: Get previous tag
-        if: steps.check_tag.outputs.exists == 'false' && steps.check_last_commit.outputs.skip == 'false'
-        id: get_previous_tag
-        run: |
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          if [ -z "$PREVIOUS_TAG" ]; then
-            PREVIOUS_TAG=$(git rev-list --max-parents=0 HEAD 2>/dev/null || echo "")
-          fi
-          echo "previous_tag=$PREVIOUS_TAG" >> $GITHUB_OUTPUT
-          echo "Previous tag: $PREVIOUS_TAG"
-
-      - name: Generate changelog
-        if: steps.check_tag.outputs.exists == 'false' && steps.check_last_commit.outputs.skip == 'false'
-        id: changelog
-        run: |
-          PREVIOUS_TAG="${{ steps.get_previous_tag.outputs.previous_tag }}"
-          CURRENT_SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
-          
-          if [ -z "$PREVIOUS_TAG" ] || [ "$PREVIOUS_TAG" = "" ]; then
-            # First release - get all commits, excluding "Build", "Merge branch", and version bump commits
-            git log --pretty=format:"- %s (%h)" --reverse | grep -vE "(Build|Merge branch|Bump version|Release v|chore\(release\))" > changelog.txt
-          else
-            # Get commits since last tag, excluding "Build", "Merge branch", and version bump commits
-            git log ${PREVIOUS_TAG}..${CURRENT_SHA} --pretty=format:"- %s (%h)" --reverse | grep -vE "(Build|Merge branch|Bump version|Release v|chore\(release\))" > changelog.txt
-          fi
-          
-          if [ ! -s changelog.txt ]; then
-            echo "- No commits found" > changelog.txt
-          fi
-          
-          # Ensure changelog ends with a newline
-          if [ -s changelog.txt ] && [ "$(tail -c1 changelog.txt)" != "" ]; then
-            echo "" >> changelog.txt
-          fi
-          
-          # Use a unique delimiter - ensure it's on its own line
-          DELIMITER="CHANGELOG_END_$(date +%s)_$$"
+          NOTES=$(node scripts/release.mjs notes "${TAG#v}")
+          PREVIOUS_TAG=$(git tag --list 'v*' --sort=-v:refname | awk -v tag="$TAG" 'found { print; exit } $0 == tag { found = 1 }')
+          DELIMITER="NOTES_$(openssl rand -hex 16)"
           {
-            printf "changelog<<%s\n" "${DELIMITER}"
-            cat changelog.txt
-            printf "%s\n" "${DELIMITER}"
-          } >> $GITHUB_OUTPUT
-          
-          echo "Changelog:"
-          cat changelog.txt
+            echo "tag=$TAG"
+            echo "previous_tag=$PREVIOUS_TAG"
+            echo "notes<<$DELIMITER"
+            echo "$NOTES"
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Skip release (version bump commit)
-        if: steps.check_last_commit.outputs.skip == 'true'
-        run: |
-          echo "Last commit is a version bump, skipping release to prevent infinite loop."
-
-      - name: Skip release (tag exists)
-        if: steps.check_tag.outputs.exists == 'true'
-        run: |
-          echo "Tag v${{ steps.get_version.outputs.version }} already exists. Skipping release creation."
+  verify:
+    needs: prepare-release
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: refs/tags/${{ needs.prepare-release.outputs.tag }}
 
   linux-sidecars:
     # The bundle job runs on ubuntu-22.04 for an older glibc; tt-hear needs the one of ubuntu-24.04.
-    needs: prepare-release
-    if: needs.prepare-release.outputs.skip == 'false' && needs.prepare-release.outputs.tag_exists == 'false'
+    needs: [prepare-release, verify]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.prepare-release.outputs.tag }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -251,9 +87,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config
 
-      - name: Update workspace version in Cargo.toml
-        run: sed -i "s/^version = \".*\"/version = \"${{ needs.prepare-release.outputs.version }}\"/" Cargo.toml
-
       - name: Build sidecars
         run: node scripts/build-sidecars.mjs
 
@@ -265,8 +98,7 @@ jobs:
           if-no-files-found: error
 
   build-release:
-    needs: [prepare-release, linux-sidecars]
-    if: needs.prepare-release.outputs.skip == 'false' && needs.prepare-release.outputs.tag_exists == 'false'
+    needs: [prepare-release, verify, linux-sidecars]
     strategy:
       fail-fast: false
       matrix:
@@ -276,7 +108,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-tags: true
+          ref: refs/tags/${{ needs.prepare-release.outputs.tag }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -311,58 +143,6 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
-      - name: Update version in files before build
-        shell: bash
-        run: |
-          VERSION="${{ needs.prepare-release.outputs.version }}"
-          
-          # Use Node.js for all updates (cross-platform)
-          node -e "
-          const fs = require('fs');
-          
-          // Update package.json
-          const packageJsonPath = 'package.json';
-          const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-          packageJson.version = '$VERSION';
-          fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');
-          console.log('Updated package.json to version', packageJson.version);
-          
-          // Update workspace Cargo.toml
-          const workspaceCargoTomlPath = 'Cargo.toml';
-          let workspaceCargoToml = fs.readFileSync(workspaceCargoTomlPath, 'utf8');
-          workspaceCargoToml = workspaceCargoToml.replace(/^version = \".*\"/m, 'version = \"$VERSION\"');
-          fs.writeFileSync(workspaceCargoTomlPath, workspaceCargoToml);
-          console.log('Updated workspace Cargo.toml to version', '$VERSION');
-          
-          // Update backend Cargo.toml
-          const cargoTomlPath = 'backend/Cargo.toml';
-          let cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
-          cargoToml = cargoToml.replace(/^version = \".*\"/m, 'version = \"$VERSION\"');
-          fs.writeFileSync(cargoTomlPath, cargoToml);
-          console.log('Updated backend Cargo.toml to version', '$VERSION');
-          
-          // Update tauri.conf.json
-          const tauriConfigPath = 'backend/tauri.conf.json';
-          const tauriConfig = JSON.parse(fs.readFileSync(tauriConfigPath, 'utf8'));
-          tauriConfig.package.version = '$VERSION';
-          fs.writeFileSync(tauriConfigPath, JSON.stringify(tauriConfig, null, 2) + '\n');
-          console.log('Updated tauri.conf.json to version', tauriConfig.package.version);
-          
-          // Verify updates
-          console.log('\nVerification:');
-          const verifyPackageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-          const verifyWorkspaceCargoToml = fs.readFileSync(workspaceCargoTomlPath, 'utf8');
-          const verifyCargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
-          const verifyTauriConfig = JSON.parse(fs.readFileSync(tauriConfigPath, 'utf8'));
-          
-          console.log('package.json version:', verifyPackageJson.version);
-          const workspaceCargoVersionMatch = verifyWorkspaceCargoToml.match(/^version = \"(.+)\"/m);
-          console.log('Workspace Cargo.toml version:', workspaceCargoVersionMatch ? workspaceCargoVersionMatch[1] : 'NOT FOUND');
-          const cargoVersionMatch = verifyCargoToml.match(/^version = \"(.+)\"/m);
-          console.log('Backend Cargo.toml version:', cargoVersionMatch ? cargoVersionMatch[1] : 'NOT FOUND');
-          console.log('tauri.conf.json version:', verifyTauriConfig.package.version);
-          "
-
       - name: Build frontend
         run: npm run build
 
@@ -389,74 +169,19 @@ jobs:
         with:
           projectPath: backend
           args: --config tauri.sidecar.conf.json
-          tagName: v${{ needs.prepare-release.outputs.version }}
-          releaseName: "Time Tracker v${{ needs.prepare-release.outputs.version }}"
+          tagName: ${{ needs.prepare-release.outputs.tag }}
+          releaseName: "Time Tracker ${{ needs.prepare-release.outputs.tag }}"
           releaseBody: |
-            ## Release v${{ needs.prepare-release.outputs.version }}
+            ## Release ${{ needs.prepare-release.outputs.tag }}
 
             ### 📦 What's Changed
 
-            ${{ needs.prepare-release.outputs.changelog }}
+            ${{ needs.prepare-release.outputs.notes }}
 
             ### 🔗 Links
 
-            - [Full Changelog](https://github.com/${{ github.repository }}/compare/${{ needs.prepare-release.outputs.previous_tag }}...v${{ needs.prepare-release.outputs.version }})
+            - [Full Changelog](https://github.com/${{ github.repository }}/compare/${{ needs.prepare-release.outputs.previous_tag }}...${{ needs.prepare-release.outputs.tag }})
             - [Documentation](https://github.com/${{ github.repository }}#readme)
             - [Report Issues](https://github.com/${{ github.repository }}/issues)
-
-            ---
-            *This release was automatically created after successful build.*
           releaseDraft: false
           prerelease: false
-
-  publish-sdk:
-    # Publishes the plugin SDK to crates.io
-    # Requires CARGO_REGISTRY_TOKEN secret to be set in repository settings
-    # Get token from: https://crates.io/settings/tokens
-    needs: [prepare-release, build-release]
-    if: needs.prepare-release.outputs.skip == 'false' && needs.prepare-release.outputs.tag_exists == 'false'
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-tags: true
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-
-      - name: Update workspace version in Cargo.toml
-        run: |
-          VERSION="${{ needs.prepare-release.outputs.version }}"
-          sed -i "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
-          echo "Updated workspace Cargo.toml to version $VERSION"
-
-      - name: Verify SDK version
-        run: |
-          cd plugin-sdk
-          VERSION="${{ needs.prepare-release.outputs.version }}"
-          SDK_VERSION=$(grep -A 5 "^\[package\]" Cargo.toml | grep "version.workspace" || echo "")
-          if [ -z "$SDK_VERSION" ]; then
-            echo "Error: SDK Cargo.toml doesn't use workspace version"
-            exit 1
-          fi
-          echo "SDK uses workspace version (will be $VERSION)"
-
-      - name: Publish SDK to crates.io
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
-            echo "Warning: CARGO_REGISTRY_TOKEN secret is not set. Skipping publication to crates.io."
-            echo "To enable automatic publication, add CARGO_REGISTRY_TOKEN secret in repository settings."
-            echo "Get token from: https://crates.io/settings/tokens"
-            exit 0
-          fi
-          cd plugin-sdk
-          echo "Running dry-run..."
-          cargo publish --token "$CARGO_REGISTRY_TOKEN" --dry-run
-          echo "Dry run successful, publishing..."
-          cargo publish --token "$CARGO_REGISTRY_TOKEN"
-          echo "Successfully published time-tracker-plugin-sdk v${{ needs.prepare-release.outputs.version }} to crates.io"

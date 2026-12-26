@@ -9,6 +9,10 @@ Welcome to the Time Tracker Plugin System documentation. This directory contains
 - [Privacy](./privacy.md)
 - [Capture protocol v1](./capture-proto-v1.md)
 
+## Maintainers
+
+- [Releasing the app and the plugin SDK](./releasing.md)
+
 ## Documentation Structure
 
 ### 📚 [Plugin Development Guide](./PLUGIN_DEVELOPMENT.md)

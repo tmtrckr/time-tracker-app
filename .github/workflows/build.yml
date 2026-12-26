@@ -1,5 +1,6 @@
 name: Build & Type Check
 
+# Verifies only. Releases are tag-driven: see docs/releasing.md.
 on:
   push:
     branches:
@@ -52,6 +53,12 @@ on:
       - '.github/workflows/build.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to verify (default: the triggering ref)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -62,6 +69,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -73,14 +82,15 @@ jobs:
         run: npm ci
 
       - name: Type check
-        run: npm run build -- --mode development || true
-        continue-on-error: true
+        run: npx tsc
 
   build-test:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -121,6 +131,56 @@ jobs:
         working-directory: backend
         run: cargo build --release
 
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+
+      - name: Install system dependencies (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.0-dev \
+            build-essential \
+            curl \
+            wget \
+            libssl-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      # The app embeds dist/ at compile time.
+      - name: Build frontend
+        run: npm run build
+
+      - name: Test
+        run: cargo test
+
   sidecars:
     # Not default workspace members: they need ONNX Runtime and the platform's audio stack.
     strategy:
@@ -132,6 +192,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
