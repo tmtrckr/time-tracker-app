@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "tauri:dev": "cd backend && tauri dev",
     "tauri:build": "node scripts/build-sidecars.mjs && cd backend && tauri build --config tauri.sidecar.conf.json",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
+    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.17.0",

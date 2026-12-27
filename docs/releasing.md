@@ -5,17 +5,17 @@ Pushing to `main` only verifies (type check, tests, builds). A release starts fr
 Run it on `main`:
 
 ```bash
-node scripts/release.mjs app 0.6.0        # or patch | minor | major
-node scripts/release.mjs sdk patch        # plugin SDK, versioned on its own
+npm run release -- app 0.6.0        # or patch | minor | major
+npm run release -- sdk patch        # plugin SDK, versioned on its own
 ```
 
-Add `--dry-run` to see what would happen without changing anything, or `--no-push` to create the commit and tag locally and push later.
+Add `--dry-run` to see what would happen without changing anything, or `--no-push` to create the commit and tag locally and push later, e.g. `npm run release -- app patch --dry-run`. The `--` is required: without it npm keeps the options for itself, and the script refuses to release.
 
 | | App | Plugin SDK |
 | --- | --- | --- |
 | Tag | `vX.Y.Z` | `plugin-sdk-vX.Y.Z` |
 | Writes | `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `backend/tauri.conf.json`, `CHANGELOG.md` | `plugin-sdk/Cargo.toml`, `Cargo.lock` |
-| Workflow | `release.yml`: verify, build installers, create the GitHub release | `release-sdk.yml`: test, publish to crates.io (needs `CARGO_REGISTRY_TOKEN`) |
+| Workflow | `release.yml`: verify, build installers, create the GitHub release, generate package manifests and open the WinGet PR | `release-sdk.yml`: test, publish to crates.io (needs `CARGO_REGISTRY_TOKEN`) |
 
 The script commits `Release <tag>` (no commit if no file changed), tags it and pushes `main` and the tag together.
 
@@ -28,6 +28,10 @@ The app is built against `plugin-sdk/`, so an app release is refused while that 
 The script also refuses when you are not on `main`, `main` is behind `origin`, the tag exists, the version is lower than the current one, the index has staged changes, or a file it writes has uncommitted changes. Other uncommitted files do not matter. It asks `origin` in every mode, `--dry-run` and `--no-push` included.
 
 A release counts once its tag is on `origin`. While the current app or SDK version was committed or tagged but not pushed, further releases are refused and the script prints how to retry or undo it. So with `--no-push`, push the SDK release before releasing the app. If a commit, tag or push fails, follow the printed commands.
+
+## Package manifests
+
+After the installers are built, `release.yml` runs `generate-package-manifests.yml`, which uploads the WinGet, Homebrew Cask and APT files as artifacts and opens a PR to `microsoft/winget-pkgs` (the Homebrew PR is disabled until the DMG is signed). The PR needs the `PACKAGE_MANAGER_PAT` secret and a fork of the target repository. You can also run `Generate Package Manager Manifests` manually for any released version.
 
 ## If a workflow fails
 

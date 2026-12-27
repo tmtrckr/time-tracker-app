@@ -298,6 +298,22 @@ function release(target, bump, { dryRun, push }) {
   }
 }
 
+/**
+ * Without `--`, `npm run release app patch --dry-run` hands the script no option: npm keeps it
+ * as its own config. Releasing anyway would do what the option was there to prevent.
+ */
+function refuseOptionsKeptByNpm() {
+  const kept = ['dry_run', 'dryrun', 'push', 'no_push', 'nopush']
+    .map((name) => `npm_config_${name}`)
+    .filter((name) => process.env[name] !== undefined);
+  if (kept.length) {
+    fail(
+      `npm kept an option for itself (${kept.join(', ')} is set), so nothing was done.` +
+        '\n  run: node scripts/release.mjs <app|sdk> <bump> [--dry-run] [--no-push]',
+    );
+  }
+}
+
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -306,6 +322,7 @@ try {
   const [command, argument, ...extra] = positionals;
   if (!argument || extra.length) fail(USAGE);
   if (command === 'app' || command === 'sdk') {
+    refuseOptionsKeptByNpm();
     release(command, argument, { dryRun: values['dry-run'], push: !values['no-push'] });
   } else if (command === 'check') {
     check(argument);

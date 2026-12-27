@@ -185,3 +185,13 @@ jobs:
             - [Report Issues](https://github.com/${{ github.repository }}/issues)
           releaseDraft: false
           prerelease: false
+
+  # A release created with GITHUB_TOKEN does not fire `release: published`, so call it here.
+  package-manifests:
+    needs: [prepare-release, build-release]
+    uses: ./.github/workflows/generate-package-manifests.yml
+    with:
+      version: ${{ needs.prepare-release.outputs.tag }}
+      create_prs: true
+    secrets:
+      PACKAGE_MANAGER_PAT: ${{ secrets.PACKAGE_MANAGER_PAT }}

@@ -7,6 +7,12 @@ inputs:
   fork_url:
     description: 'URL to create fork (for error messages)'
     required: true
+  fork_owner:
+    description: 'Fork owner; auto-detected when empty'
+    required: false
+  pat:
+    description: 'Personal access token used to detect the fork owner (composite actions cannot read secrets)'
+    required: false
 outputs:
   fork_owner:
     description: 'GitHub username who owns the fork'
@@ -18,11 +24,12 @@ runs:
       id: determine_fork
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGE_MANAGER_PAT || secrets.GITHUB_TOKEN }}
+        GITHUB_TOKEN: ${{ inputs.pat || github.token }}
+        HAS_PAT: ${{ inputs.pat != '' }}
       run: |
-        if [ -n "${{ github.event.inputs.fork_owner }}" ]; then
-          FORK_OWNER="${{ github.event.inputs.fork_owner }}"
-        elif [ -n "${{ secrets.PACKAGE_MANAGER_PAT }}" ]; then
+        if [ -n "${{ inputs.fork_owner }}" ]; then
+          FORK_OWNER="${{ inputs.fork_owner }}"
+        elif [ "$HAS_PAT" == "true" ]; then
           # Get username from PAT token
           USER_INFO=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \

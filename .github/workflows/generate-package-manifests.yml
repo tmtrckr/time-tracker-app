@@ -5,7 +5,7 @@ name: Generate Package Manager Manifests
 #
 # Triggers:
 # - Manual: workflow_dispatch with optional version and create_prs flag
-# - Automatic: release event (published) - automatically creates PRs
+# - Automatic: from release.yml (workflow_call) or a release event (published) - creates PRs
 #
 # Prerequisites for PR creation:
 # 1. Create forks of the target repositories:
@@ -19,7 +19,8 @@ name: Generate Package Manager Manifests
 #   - Set version (optional): e.g., v0.2.3 or leave empty for latest
 #   - Set create_prs: true to automatically create PRs in WinGet and Homebrew repos
 #   - Set fork_owner (optional): GitHub username who owns the forks (auto-detected from PAT)
-# - Automatic: Triggers automatically when a release is published
+# - Automatic: called by release.yml after the installers are built, or a release published
+#   by hand - both create PRs
 
 on:
   workflow_dispatch:
@@ -39,10 +40,29 @@ on:
         type: string
   release:
     types: [published]
+  # Called by release.yml: a release it creates with GITHUB_TOKEN does not fire `release: published`.
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v0.2.3) - leave empty for latest release'
+        required: false
+        type: string
+      create_prs:
+        description: 'Automatically create PRs in WinGet and Homebrew repositories'
+        required: false
+        type: boolean
+        default: false
+      fork_owner:
+        description: 'GitHub username who owns the fork (auto-detected from PAT)'
+        required: false
+        type: string
+    secrets:
+      PACKAGE_MANAGER_PAT:
+        required: false
 
+# PRs go to external repositories with PACKAGE_MANAGER_PAT; GITHUB_TOKEN only reads this one.
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   prepare-artifacts:
@@ -68,29 +88,18 @@ jobs:
         id: get_version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED: ${{ github.event.release.tag_name || inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" == "release" ]; then
-            # Get version from release event
-            TAG="${{ github.event.release.tag_name }}"
-            VERSION=${TAG#v}
-            echo "version=$VERSION" >> $GITHUB_OUTPUT
-            echo "tag=$TAG" >> $GITHUB_OUTPUT
-          elif [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-            # Remove 'v' prefix if present
-            VERSION=${VERSION#v}
-            echo "version=$VERSION" >> $GITHUB_OUTPUT
-            echo "tag=v$VERSION" >> $GITHUB_OUTPUT
-          else
+          if [ -z "$REQUESTED" ]; then
             # Get latest release using GitHub API
             LATEST_RELEASE=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github.v3+json" \
               "https://api.github.com/repos/${{ github.repository }}/releases/latest")
-            LATEST_TAG=$(echo "$LATEST_RELEASE" | jq -r '.tag_name')
-            VERSION=${LATEST_TAG#v}
-            echo "version=$VERSION" >> $GITHUB_OUTPUT
-            echo "tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+            REQUESTED=$(echo "$LATEST_RELEASE" | jq -r '.tag_name')
           fi
+          VERSION=${REQUESTED#v}
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "Using version: $VERSION"
 
       - name: Get release artifacts
@@ -709,14 +718,8 @@ jobs:
       always() &&
       (needs.prepare-artifacts.result == 'success') &&
       (needs.generate-winget.result == 'success') &&
-      (
-        (github.event_name == 'workflow_dispatch' && github.event.inputs.create_prs == 'true') ||
-        (github.event_name == 'release')
-      )
+      (inputs.create_prs || github.event_name == 'release')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -754,6 +757,8 @@ jobs:
         with:
           fork_repo: winget-pkgs
           fork_url: https://github.com/microsoft/winget-pkgs/fork
+          fork_owner: ${{ inputs.fork_owner }}
+          pat: ${{ secrets.PACKAGE_MANAGER_PAT }}
 
       - name: Get default branch
         id: get_default_branch_winget
@@ -783,17 +788,13 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Get version
-        id: get_version
-        uses: ./.github/actions/get-version
-
       - name: Create branch and copy manifests
         id: create_branch
         env:
           GITHUB_TOKEN: ${{ secrets.PACKAGE_MANAGER_PAT || secrets.GITHUB_TOKEN }}
         run: |
           cd winget-pkgs
-          VERSION="${{ steps.get_version.outputs.version }}"
+          VERSION="${{ needs.prepare-artifacts.outputs.version }}"
           BRANCH_NAME="timetracker-$VERSION-$(date +%s)"
           
           # Create new branch
@@ -834,13 +835,13 @@ jobs:
           branch: ${{ steps.create_branch.outputs.branch }}
           base_branch: ${{ steps.get_default_branch_winget.outputs.default_branch }}
           target_repo: microsoft/winget-pkgs
-          title: New version: tmtrckr.TimeTracker version ${{ steps.get_version.outputs.version }}
+          title: "New version: tmtrckr.TimeTracker version ${{ needs.prepare-artifacts.outputs.version }}"
           body: |
             ## Description
-            This PR adds TimeTracker version ${{ steps.get_version.outputs.version }} to the WinGet repository.
+            This PR adds TimeTracker version ${{ needs.prepare-artifacts.outputs.version }} to the WinGet repository.
             
             ## Changes
-            - Added manifests for TimeTracker ${{ steps.get_version.outputs.version }}
+            - Added manifests for TimeTracker ${{ needs.prepare-artifacts.outputs.version }}
             - Installer: MSI package
             - Architecture: x64
             
@@ -851,7 +852,7 @@ jobs:
             - [x] Silent install switches are configured
             
             ## Related
-            Release: https://github.com/${{ github.repository }}/releases/tag/${{ steps.get_version.outputs.tag }}
+            Release: https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare-artifacts.outputs.tag }}
 
   create-homebrew-pr:
     # DISABLED: Homebrew Cask requires signed and notarized DMG files
@@ -869,13 +870,10 @@ jobs:
     #   (needs.prepare-artifacts.result == 'success') &&
     #   (needs.generate-homebrew.result == 'success') &&
     #   (
-    #     (github.event_name == 'workflow_dispatch' && github.event.inputs.create_prs == 'true') ||
-    #     (github.event_name == 'release')
+    #     inputs.create_prs ||
+    #     github.event_name == 'release'
     #   )
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -901,6 +899,8 @@ jobs:
         with:
           fork_repo: homebrew-cask
           fork_url: https://github.com/homebrew/homebrew-cask/fork
+          fork_owner: ${{ inputs.fork_owner }}
+          pat: ${{ secrets.PACKAGE_MANAGER_PAT }}
 
       - name: Get default branch
         id: get_default_branch
@@ -930,10 +930,6 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Get version
-        id: get_version
-        uses: ./.github/actions/get-version
-
       - name: Check if cask already exists
         id: check_cask
         run: |
@@ -952,7 +948,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.PACKAGE_MANAGER_PAT || secrets.GITHUB_TOKEN }}
         run: |
           cd homebrew-cask-repo
-          VERSION="${{ steps.get_version.outputs.version }}"
+          VERSION="${{ needs.prepare-artifacts.outputs.version }}"
           BRANCH_NAME="timetracker-$VERSION-$(date +%s)"
           
           # Create new branch
@@ -994,7 +990,7 @@ jobs:
             ${{ steps.create_cask.outputs.commit_msg }}.
             
             ## Changes
-            - Version: ${{ steps.get_version.outputs.version }}
+            - Version: ${{ needs.prepare-artifacts.outputs.version }}
             - SHA256: Verified
             - URL: Direct download from GitHub Releases
             
@@ -1005,4 +1001,4 @@ jobs:
             - [x] App bundle name is correct
             
             ## Related
-            Release: https://github.com/${{ github.repository }}/releases/tag/${{ steps.get_version.outputs.tag }}
+            Release: https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare-artifacts.outputs.tag }}
