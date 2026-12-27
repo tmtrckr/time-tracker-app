@@ -146,9 +146,13 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      # CARGO_TARGET_DIR: a dispatch runs the tag's build-sidecars.mjs, and the one in v0.6.0 builds
+      # into the app's target folder, where tauri-build then fails on macOS.
       - name: Build sidecars
         if: matrix.platform != 'ubuntu-22.04'
         run: node scripts/build-sidecars.mjs
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target-sidecars
 
       - name: Download Linux sidecars
         if: matrix.platform == 'ubuntu-22.04'
