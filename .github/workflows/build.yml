@@ -209,6 +209,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config
 
+      # ort-sys 2.0.0-rc.12 links DirectML.dll into these folders, which cargo's build layout no longer
+      # creates; it panics when symlinks are allowed, as on the runners. Release: build-sidecars.mjs.
+      - name: Create the folders ort-sys copies into (Windows only)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p target/debug/build/{examples,deps}
+
       - name: Test sidecars
         run: cargo test -p tt-hear -p tt-mcp
 

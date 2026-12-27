@@ -16,13 +16,20 @@ const read = (program, args) => execFileSync(program, args, { cwd: root, encodin
 const triple = values.target ?? read('rustc', ['-vV']).match(/^host: (.+)$/m)[1].trim();
 const targetArgs = values.target ? ['--target', values.target] : [];
 
+const { target_directory } = JSON.parse(read('cargo', ['metadata', '--format-version', '1', '--no-deps']));
+const built = join(target_directory, values.target ?? '', 'release');
+
+// ort-sys 2.0.0-rc.12 puts DirectML.dll into build/{examples,deps}, which cargo does not create,
+// and panics on the missing folder where symlinks are allowed (the CI runners).
+if (triple.includes('windows')) {
+  for (const folder of ['examples', 'deps']) mkdirSync(join(built, 'build', folder), { recursive: true });
+}
+
 execFileSync('cargo', ['build', '--release', ...NAMES.flatMap((name) => ['-p', name]), ...targetArgs], {
   cwd: root,
   stdio: 'inherit',
 });
 
-const { target_directory } = JSON.parse(read('cargo', ['metadata', '--format-version', '1', '--no-deps']));
-const built = join(target_directory, values.target ?? '', 'release');
 const binaries = join(root, 'backend', 'binaries');
 const extension = triple.includes('windows') ? '.exe' : '';
 mkdirSync(binaries, { recursive: true });
